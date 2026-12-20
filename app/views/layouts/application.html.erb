@@ -23,20 +23,16 @@
   </head>
 
   <body>
-    <% if authenticated? %>
-      <header class="site-header">
-        <div class="site-header__inner">
-          <nav class="mode-switch" aria-label="モード">
-            <% { "準備" => root_path, "買い物" => shopping_path }.each do |label, path| %>
-              <%= link_to label, path, class: [ "mode-switch__link", { "mode-switch__link--current": current_page?(path) } ],
-                    aria: { current: current_page?(path) ? "page" : nil } %>
-            <% end %>
-          </nav>
-          <%= button_to "ログアウト", session_path, method: :delete, class: "button button--ghost button--small",
-                data: { turbo_confirm: "ログアウトしますか？" } %>
-        </div>
-      </header>
-    <% end %>
+    <header class="site-header">
+      <div class="site-header__inner">
+        <nav class="mode-switch" aria-label="モード">
+          <% { "準備" => root_path, "買い物" => shopping_path }.each do |label, path| %>
+            <%= link_to label, path, class: [ "mode-switch__link", { "mode-switch__link--current": current_page?(path) } ],
+                  aria: { current: current_page?(path) ? "page" : nil } %>
+          <% end %>
+        </nav>
+      </div>
+    </header>
 
     <main class="main">
       <div class="container">

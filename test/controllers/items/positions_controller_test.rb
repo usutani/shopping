@@ -1,8 +1,6 @@
 require "test_helper"
 
 class Items::PositionsControllerTest < ActionDispatch::IntegrationTest
-  setup { sign_in_as users(:one) }
-
   test "update" do
     patch item_position_path(items(:milk)), params: { group_id: groups(:fruits).id, position: 0 }, as: :json
 

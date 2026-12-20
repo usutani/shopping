@@ -1,8 +1,6 @@
 require "test_helper"
 
 class Items::PurchasesControllerTest < ActionDispatch::IntegrationTest
-  setup { sign_in_as users(:one) }
-
   test "create" do
     post item_purchase_path(items(:apple))
 

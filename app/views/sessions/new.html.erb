@@ -1,9 +1,0 @@
-<% content_for :title, "ログイン | 買い物メモ" %>
-
-<div class="auth">
-  <h1 class="auth__title">買い物メモ</h1>
-  <%= form_with url: session_path, class: "auth__form" do |form| %>
-    <%= form.password_field :password, required: true, autofocus: true, autocomplete: "current-password", placeholder: "パスワード", maxlength: 72, aria: { label: "パスワード" }, class: "form-input" %>
-    <%= form.submit "ログイン", class: "button button--primary" %>
-  <% end %>
-</div>

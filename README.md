@@ -10,7 +10,7 @@
 bin/setup
 ```
 
-2回目以降は `bin/dev` で起動する。`http://localhost:3100` を開くと、最初にパスワードの設定画面が出る。
+2回目以降は `bin/dev` で起動する。`http://localhost:3100` を開く。
 既定のポートは、coffee-recipes（3000 / 3001）と同じ PC で同時に動かせるように 3100 にしている。変えるときは `PORT=3200 bin/dev` のように指定する。
 
 ## テスト
@@ -79,7 +79,7 @@ git add config/credentials.yml.enc && git commit -m "credentials を追加" && g
 ```
 
 `config/master.key` はなくすと credentials を読めなくなるので、パスワードマネージャーなどにも控えておく。
-なくした場合は、`config/credentials.yml.enc` を削除して作り直せばよい（ログイン中の端末がログアウトされるだけで、品物のデータは消えない）。
+なくした場合は、`config/credentials.yml.enc` を削除して作り直せばよい（品物のデータは消えない）。
 
 開発モードとテストでは master.key は不要（Rails が `tmp/local_secret.txt` を自動で作って使う）。
 
@@ -182,10 +182,8 @@ bin/update-live
 復元するときは、サービスを止めてからバックアップファイルを `production.sqlite3` に上書きし、
 `production.sqlite3-wal` と `production.sqlite3-shm` があれば削除して起動する。
 
-### パスワードを忘れたとき
+### アクセスの制御
 
-```bash
-cd ~/Work/shopping-live && RAILS_ENV=production DATABASE_PATH=~/.local/share/shopping/production.sqlite3 bin/rails password:reset
-```
-
-次にアクセスしたときに、パスワードの設定画面が出る。品物などのデータは残る。
+パスワード認証はない。tailnet に参加している端末だけが開ける（`bin/dev --tailscale` は tailnet 内だけに公開する
+`tailscale serve` を使い、Funnel は使わない）。tailnet にほかの人の端末を参加させる場合は、Tailscale の ACL で
+この PC へのアクセスを制限する。スマートフォンを紛失したときは、Tailscale の管理画面からその端末を外す。

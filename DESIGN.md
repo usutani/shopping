@@ -52,8 +52,6 @@
 ## 4. モデル
 
 ```
-User     (password_digest)                       # 1件のみ
-Session  (user_id, user_agent, ip_address)       # ログインした端末ごと
 Group    (position)                              # 名前なし
 Item     (name, group_id, position)              # 候補
 Pick     (item_id [unique], purchased_at)        # 選択／購入済み
@@ -69,18 +67,14 @@ Pick     (item_id [unique], purchased_at)        # 選択／購入済み
 
 ## 5. 認証
 
-Rails 8 の認証ジェネレーター（`bin/rails generate authentication`）をもとに、パスワードのみの方式にする。
+パスワード認証は持たない（coffee-recipes と同じ）。アクセスの制御は Tailscale の tailnet に任せる。
 
-- 最初の起動時（`User` が0件のとき）にパスワード設定画面を表示する。設定後はそのままログイン状態にする。
-- ログイン画面はパスワードの入力欄のみ。
-- パスワードは `has_secure_password`（bcrypt）で保存する。
-- ログイン状態は署名付きの永続 Cookie と `Session` レコードで保持する。端末ごとに最初の1回だけログインすればよい。
-- `rate_limit` でログインの試行回数を制限する（例：3分間に10回）。
-- ログイン画面と最初のパスワード設定画面以外は、すべてログインが必要。
-- メール送信は使わない。パスワードを忘れた場合はサーバーで次のコマンドを実行する。`User` と `Session` を削除し、次のアクセスで最初のパスワード設定画面に戻る。品物などのデータは残る。
-  ```bash
-  RAILS_ENV=production bin/rails password:reset
-  ```
+- 普段使い用の Puma は `127.0.0.1` で待ち受け、外からは `tailscale serve`（tailnet 内だけに公開）を通してしか届かない。Funnel（インターネットへの公開）は使わない。
+- 扱うデータは買い物リストだけで、見られたり書き換えられたりしても被害は小さい。
+- 前提：tailnet に参加しているのは自分の端末だけ。ほかの人の端末を参加させる場合は、Tailscale の ACL でこの PC へのアクセスを制限するか、認証を入れ直す。
+- スマートフォンを紛失した場合は、Tailscale の管理画面からその端末を外す。
+- 認証がなくても、CSRF 対策（Rails の標準）とホスト名の制限（`config.hosts`）は有効のまま。
+- 最初はパスワード認証（Rails 8 の認証ジェネレーターをもとにした `User` / `Session`）で作ったが、Tailscale 経由でしか使わない運用に決まったため外した（`DropSessionsAndUsers` マイグレーション）。
 - 複数人での利用、および `Account` によるマルチテナントは採用しない（必要になった時点で検討する）。
 
 ## 6. ルーティング
@@ -98,9 +92,6 @@ end
 resources :groups,  only: :create                    # 空いた場所へのドロップで新しいグループを作り、品物を移す
 resource  :shopping, only: :show                     # 買い物モード
 resource  :restart,  only: :create                   # 新しい買い物を始める
-
-resource  :session,   only: %i[ new create destroy ]
-resource  :first_run, only: %i[ show create ]
 ```
 
 ## 7. 技術スタック
@@ -135,7 +126,7 @@ resource  :first_run, only: %i[ show create ]
 - coffee-recipes と同じく Rails の credentials を使う。
   - 本番の `secret_key_base` は `config/credentials.yml.enc` に入れる（Git にコミットする）。
   - 復号の鍵 `config/master.key` は Git に入れない。利用者が自分の PC で `bin/rails credentials:edit` を実行して作り、普段使い用のフォルダへ手でコピーする。
-  - 鍵をなくした場合は credentials を作り直す。ログイン中の端末がログアウトされるだけで、品物のデータは消えない。
+  - 鍵をなくした場合は credentials を作り直す。品物のデータは消えない。
 - 開発・テストでは master.key は不要。Rails が `tmp/local_secret.txt` を自動生成して使うので、`git clone` して `bin/setup` するだけで動く。
 
 ### バックアップ
@@ -160,7 +151,7 @@ resource  :first_run, only: %i[ show create ]
 ## 10. 実装の順番
 
 1. `rails new`（`--skip-docker --skip-kamal --skip-thruster --skip-jbuilder --skip-action-mailer --skip-action-mailbox --skip-action-text --skip-active-storage`）で雛形を作る（credentials は後で利用者が自分の PC で作る）
-2. 最初の起動時のパスワード設定とログイン、`password:reset` タスク
+2. ~~最初の起動時のパスワード設定とログイン、`password:reset` タスク~~（後に外した。5章を参照）
 3. 品物の追加・編集・削除（Turbo Frame でその場で編集）
 4. 選択と購入済み、準備モード／買い物モード、「新しい買い物を始める」
 5. PC での並べ替えとグループ分け（ドラッグ＆ドロップ）
@@ -176,3 +167,4 @@ resource  :first_run, only: %i[ show create ]
 - 多言語対応
 - ONCE での運用、Docker でのデプロイ（Dockerfile・Kamal は作らない）
 - インターネットへの公開（Tailscale 経由でのみ使う）
+- パスワード認証（アクセスの制御は tailnet に任せる）

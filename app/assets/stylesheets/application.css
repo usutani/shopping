@@ -185,16 +185,6 @@ input {
   color: var(--color-accent);
 }
 
-.button--ghost {
-  background: transparent;
-  color: var(--color-text-muted);
-  font-weight: 400;
-}
-
-.button--ghost:hover {
-  color: var(--color-text);
-}
-
 .button--danger-ghost {
   background: transparent;
   color: var(--color-danger);
@@ -202,12 +192,6 @@ input {
 
 .button--danger-ghost:hover {
   background: var(--color-danger-soft);
-}
-
-.button--small {
-  min-height: 34px;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.85rem;
 }
 
 .button--block {
@@ -457,41 +441,6 @@ input {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px var(--color-accent-soft);
   outline: none;
-}
-
-.form-errors {
-  padding: 0.6rem 0.9rem;
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-md);
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-  text-align: left;
-}
-
-/* ==========================================================================
-   Auth（ログインと初回設定）
-   ========================================================================== */
-
-.auth {
-  max-width: 22rem;
-  margin: 4rem auto 0;
-  text-align: center;
-}
-
-.auth__title {
-  margin-bottom: 1rem;
-  font-size: 1.5rem;
-}
-
-.auth__lead {
-  margin-bottom: 1rem;
-  color: var(--color-text-muted);
-}
-
-.auth__form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
 }
 
 /* ==========================================================================

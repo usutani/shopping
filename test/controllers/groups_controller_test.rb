@@ -1,8 +1,6 @@
 require "test_helper"
 
 class GroupsControllerTest < ActionDispatch::IntegrationTest
-  setup { sign_in_as users(:one) }
-
   test "create moves the item into a new group" do
     assert_difference -> { Group.count }, +1 do
       post groups_path, params: { item_id: items(:banana).id, position: 1 }, as: :json

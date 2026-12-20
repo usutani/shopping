@@ -1,8 +1,6 @@
 require "test_helper"
 
 class ItemsControllerTest < ActionDispatch::IntegrationTest
-  setup { sign_in_as users(:one) }
-
   test "index" do
     get root_path
 
