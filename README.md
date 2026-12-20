@@ -53,11 +53,45 @@ tailscale serve --https=43100 off
 開発中のコードやデータが普段使いに影響しないよう、普段使い用は開発用とは別のフォルダに置き、
 本番モードで常駐させる。
 
-- フォルダ: `~/Work/shopping-live`（`git worktree add --detach ~/Work/shopping-live master` などで作る）
+- フォルダ: `~/Work/shopping-live`（`git worktree add --detach ~/Work/shopping-live master` で作る）
+- 秘密鍵: 開発用フォルダの `config/master.key` をコピーして置く
 - サービス: systemd のユーザーサービス `shopping`（ログイン時に起動）
 - URL: `https://<マシン名>.<tailnet>.ts.net:43101/`（ポート 3101 を `bin/dev --tailscale` で公開）
 
 ### 初回の準備
+
+#### 1. 秘密鍵を作る（開発用フォルダで一度だけ）
+
+本番の `secret_key_base` は Rails の credentials に入れる（coffee-recipes と同じ）。開発用フォルダで次を実行し、
+エディタが開いたら何も変えずに保存して閉じる。`config/credentials.yml.enc`（暗号化された秘密情報）と
+`config/master.key`（復号の鍵）ができる。
+
+```bash
+EDITOR=vim bin/rails credentials:edit
+```
+
+`config/credentials.yml.enc` だけをコミットして push する。`config/master.key` は `.gitignore` で除外されていて、Git には入らない。
+
+```bash
+git add config/credentials.yml.enc && git commit -m "credentials を追加" && git push
+```
+
+`config/master.key` はなくすと credentials を読めなくなるので、パスワードマネージャーなどにも控えておく。
+なくした場合は、`config/credentials.yml.enc` を削除して作り直せばよい（ログイン中の端末がログアウトされるだけで、品物のデータは消えない）。
+
+開発モードとテストでは master.key は不要（Rails が `tmp/local_secret.txt` を自動で作って使う）。
+
+#### 2. 普段使い用のフォルダを用意する
+
+```bash
+git worktree add --detach ~/Work/shopping-live master
+```
+
+開発用フォルダの `config/master.key` をコピーする。
+
+```bash
+cp config/master.key ~/Work/shopping-live/config/master.key
+```
 
 普段使い用のフォルダで実行する。
 
@@ -69,18 +103,12 @@ cd ~/Work/shopping-live
 bundle install
 ```
 
-秘密の値を作り、環境ファイル `~/.config/shopping/env`（権限 600）に書く。
-
 ```bash
-mkdir -p ~/.config/shopping && echo "SECRET_KEY_BASE=$(bin/rails secret)" > ~/.config/shopping/env && chmod 600 ~/.config/shopping/env
+RAILS_ENV=production bin/rails assets:precompile
 ```
 
 ```bash
-RAILS_ENV=production SECRET_KEY_BASE=dummy bin/rails assets:precompile
-```
-
-```bash
-RAILS_ENV=production SECRET_KEY_BASE=dummy bin/rails db:prepare
+RAILS_ENV=production bin/rails db:prepare
 ```
 
 ### systemd に登録する
@@ -99,7 +127,6 @@ WorkingDirectory=%h/Work/shopping-live
 Environment=RAILS_ENV=production
 Environment=PORT=3101
 Environment=SOLID_QUEUE_IN_PUMA=true
-EnvironmentFile=%h/.config/shopping/env
 ExecStart=/usr/bin/mise exec -- bin/dev --tailscale -b 127.0.0.1
 Restart=on-failure
 RestartSec=10
@@ -131,11 +158,11 @@ cd ~/Work/shopping-live && git fetch && git checkout --detach origin/master && b
 ```
 
 ```bash
-RAILS_ENV=production SECRET_KEY_BASE=dummy bin/rails assets:precompile
+RAILS_ENV=production bin/rails assets:precompile
 ```
 
 ```bash
-RAILS_ENV=production SECRET_KEY_BASE=dummy bin/rails db:prepare
+RAILS_ENV=production bin/rails db:prepare
 ```
 
 ```bash
@@ -151,7 +178,7 @@ systemctl --user restart shopping
 ### パスワードを忘れたとき
 
 ```bash
-cd ~/Work/shopping-live && RAILS_ENV=production SECRET_KEY_BASE=dummy bin/rails password:reset
+cd ~/Work/shopping-live && RAILS_ENV=production bin/rails password:reset
 ```
 
 次にアクセスしたときに、パスワードの設定画面が出る。品物などのデータは残る。

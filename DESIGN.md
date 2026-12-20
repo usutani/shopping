@@ -130,10 +130,11 @@ resource  :first_run, only: %i[ show create ]
 - 死活監視は `/up`。
 
 ### 秘密情報
-- Rails の credentials（`config/credentials.yml.enc` と `config/master.key`）は使わない。`rails new` で作られたものは削除する。
-- 本番の `secret_key_base` は環境変数 `SECRET_KEY_BASE` から読む。値は `bin/rails secret` で一度だけ作り、環境ファイル `~/.config/shopping/env`（権限 600）に書いて systemd から読ませる。
-- 開発・テストでは Rails が `tmp/local_secret.txt` を自動生成する。ローカルで動かすときに秘密鍵の受け渡しは不要（`git clone` して `bin/setup` するだけ）。
-- 秘密情報が必要になったら、その時点で利用者自身が `bin/rails credentials:edit` で作る。
+- coffee-recipes と同じく Rails の credentials を使う。
+  - 本番の `secret_key_base` は `config/credentials.yml.enc` に入れる（Git にコミットする）。
+  - 復号の鍵 `config/master.key` は Git に入れない。利用者が自分の PC で `bin/rails credentials:edit` を実行して作り、普段使い用のフォルダへ手でコピーする。
+  - 鍵をなくした場合は credentials を作り直す。ログイン中の端末がログアウトされるだけで、品物のデータは消えない。
+- 開発・テストでは master.key は不要。Rails が `tmp/local_secret.txt` を自動生成して使うので、`git clone` して `bin/setup` するだけで動く。
 
 ### バックアップ
 - 本番の SQLite は WAL モードで動くため、動作中に `storage/production.sqlite3` をそのままコピーしない（直近の変更が抜けたり、壊れたファイルになったりする）。
@@ -155,7 +156,7 @@ resource  :first_run, only: %i[ show create ]
 
 ## 10. 実装の順番
 
-1. `rails new`（`--skip-docker --skip-kamal --skip-thruster --skip-jbuilder --skip-action-mailer --skip-action-mailbox --skip-action-text --skip-active-storage`）で雛形を作り、credentials を削除する
+1. `rails new`（`--skip-docker --skip-kamal --skip-thruster --skip-jbuilder --skip-action-mailer --skip-action-mailbox --skip-action-text --skip-active-storage`）で雛形を作る（credentials は後で利用者が自分の PC で作る）
 2. 最初の起動時のパスワード設定とログイン、`password:reset` タスク
 3. 品物の追加・編集・削除（Turbo Frame でその場で編集）
 4. 選択と購入済み、準備モード／買い物モード、「新しい買い物を始める」
