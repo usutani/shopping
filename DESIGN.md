@@ -109,7 +109,10 @@ resource  :first_run, only: %i[ show create ]
 - SQLite、Solid Cache / Solid Queue / Solid Cable（Redis などの外部サービスは使わない）
 - Hotwire（Turbo + Stimulus）、importmap、Propshaft（Node.js のビルドなし）
 - 並べ替えは Stimulus と HTML 標準のドラッグ＆ドロップで実装する（ライブラリは追加しない）
-- CSS はフレームワークを使わない素の CSS（CSS 変数とネスト）。スマートフォンを基準に PC へ広げる。ダークモードに対応する。
+- CSS はフレームワークを使わない素の CSS。スマートフォンを基準に PC へ広げる。ダークモードに対応する。
+  - 書き方は coffee-recipes に揃える：BEM（`block__element--modifier`）で命名し、ネストは使わずフラットに書く。ファイルは `application.css` 1つで、`/* ===… */` の区切りコメントでセクションに分け、レスポンシブは末尾の Responsive セクションにまとめる。
+  - 共通のブロック名とCSS変数名も揃える（`button` / `flash` / `empty-state` / `form-input` / `form-errors`、`--color-text-muted` / `--color-accent-soft` / `--color-on-accent` / `--radius-md` など）。
+  - 状態はBEMのmodifierで表す（`item--picked` / `item--purchased` / `mode-switch__link--current` など）。
 - PWA の manifest を用意し、スマートフォンのホーム画面に追加できるようにする。
 
 ## 8. 運用（家の Linux PC）

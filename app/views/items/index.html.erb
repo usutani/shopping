@@ -1,9 +1,9 @@
 <% content_for :title, "準備 | 買い物メモ" %>
 
-<div class="list" data-controller="sortable">
+<div class="item-list" data-controller="sortable">
   <%= render "items/gap", position: 0 %>
   <% @groups.each.with_index(1) do |group, position| %>
-    <ol class="group" data-group-id="<%= group.id %>" data-sortable-target="group">
+    <ol class="item-list__group" data-group-id="<%= group.id %>" data-sortable-target="group">
       <%= render partial: "items/item", collection: group.items %>
     </ol>
     <%= render "items/gap", position: position %>
@@ -11,10 +11,12 @@
 </div>
 
 <% if @groups.none? %>
-  <p class="blank">品物を追加してください。</p>
+  <div class="empty-state">
+    <p class="empty-state__description">品物を追加してください。</p>
+  </div>
 <% end %>
 
 <%= form_with model: @item, class: "new-item" do |form| %>
-  <%= form.text_field :name, required: true, placeholder: "品物を追加", autocomplete: "off", aria: { label: "品物の名前" }, class: "input" %>
-  <%= form.submit "追加", class: "btn btn--primary" %>
+  <%= form.text_field :name, required: true, placeholder: "品物を追加", autocomplete: "off", aria: { label: "品物の名前" }, class: "form-input" %>
+  <%= form.submit "追加", class: "button button--primary" %>
 <% end %>

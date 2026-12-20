@@ -2,10 +2,10 @@
 
 <% groups = @groups.map { |group| group.items.select(&:picked?) }.reject(&:empty?) %>
 
-<div class="list">
-  <div class="gap"></div>
+<div class="item-list">
+  <div class="item-list__gap"></div>
   <% groups.each do |items| %>
-    <ol class="group">
+    <ol class="item-list__group">
       <% items.each do |item| %>
         <%= tag.li class: [ "item", { "item--purchased": item.purchased? } ], id: dom_id(item, :row) do %>
           <%= button_to item_purchase_path(item), method: item.purchased? ? :delete : :post, class: "item__toggle", form_class: "item__form",
@@ -16,13 +16,15 @@
         <% end %>
       <% end %>
     </ol>
-    <div class="gap"></div>
+    <div class="item-list__gap"></div>
   <% end %>
 </div>
 
 <% if groups.none? %>
-  <p class="blank">「準備」で今回買う品物を選んでください。</p>
+  <div class="empty-state">
+    <p class="empty-state__description">「準備」で今回買う品物を選んでください。</p>
+  </div>
 <% end %>
 
-<%= button_to "新しい買い物を始める", restart_path, class: "btn restart",
+<%= button_to "新しい買い物を始める", restart_path, class: "button button--secondary button--block", form_class: "restart",
       data: { turbo_confirm: "買ったチェックをすべて外して、準備に戻ります。よろしいですか？" } %>

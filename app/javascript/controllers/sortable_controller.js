@@ -16,7 +16,7 @@ export default class extends Controller {
     this.dropped = false
     event.dataTransfer.effectAllowed = "move"
     event.dataTransfer.setData("text/plain", this.dragged.dataset.itemId)
-    requestAnimationFrame(() => this.element.classList.add("list--dragging"))
+    requestAnimationFrame(() => this.element.classList.add("item-list--dragging"))
     this.dragged.classList.add("item--dragging")
 
     this.element.addEventListener("dragover", this.over)
@@ -26,7 +26,7 @@ export default class extends Controller {
   end() {
     this.element.removeEventListener("dragover", this.over)
     this.element.removeEventListener("drop", this.drop)
-    this.element.classList.remove("list--dragging")
+    this.element.classList.remove("item-list--dragging")
     this.dragged.classList.remove("item--dragging")
     this.dragged.draggable = false
     this.#clearGap()
@@ -40,7 +40,7 @@ export default class extends Controller {
     event.preventDefault()
     event.dataTransfer.dropEffect = "move"
 
-    const gap = event.target.closest(".gap")
+    const gap = event.target.closest(".item-list__gap")
     if (gap) {
       this.#highlightGap(gap)
       return
@@ -55,7 +55,7 @@ export default class extends Controller {
       return
     }
 
-    const group = event.target.closest(".group")
+    const group = event.target.closest(".item-list__group")
     if (group && !group.contains(this.dragged)) {
       group.appendChild(this.dragged)
     }
@@ -70,7 +70,7 @@ export default class extends Controller {
     if (this.activeGap) {
       await this.#request("POST", "/groups", { item_id: item.dataset.itemId, position: this.activeGap.dataset.position })
     } else {
-      const group = item.closest(".group")
+      const group = item.closest(".item-list__group")
       const position = Array.from(group.children).indexOf(item)
       await this.#request("PATCH", item.dataset.positionUrl, { group_id: group.dataset.groupId, position })
     }
@@ -81,11 +81,11 @@ export default class extends Controller {
     if (this.activeGap === gap) return
     this.#clearGap()
     this.activeGap = gap
-    gap.classList.add("gap--active")
+    gap.classList.add("item-list__gap--active")
   }
 
   #clearGap() {
-    this.activeGap?.classList.remove("gap--active")
+    this.activeGap?.classList.remove("item-list__gap--active")
     this.activeGap = null
   }
 

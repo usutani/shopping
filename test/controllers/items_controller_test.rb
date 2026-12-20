@@ -7,7 +7,7 @@ class ItemsControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
-    assert_select ".group", 2
+    assert_select ".item-list__group", 2
     assert_select ".item--picked", text: /りんご/
     assert_select ".item:not(.item--picked)", text: /バナナ/
   end

@@ -24,21 +24,28 @@
 
   <body>
     <% if authenticated? %>
-      <header class="header">
-        <nav class="modes" aria-label="モード">
-          <%= link_to "準備", root_path, class: "mode", aria: { current: current_page?(root_path) ? "page" : nil } %>
-          <%= link_to "買い物", shopping_path, class: "mode", aria: { current: current_page?(shopping_path) ? "page" : nil } %>
-        </nav>
-        <%= button_to "ログアウト", session_path, method: :delete, class: "header__logout", data: { turbo_confirm: "ログアウトしますか？" } %>
+      <header class="site-header">
+        <div class="site-header__inner">
+          <nav class="mode-switch" aria-label="モード">
+            <% { "準備" => root_path, "買い物" => shopping_path }.each do |label, path| %>
+              <%= link_to label, path, class: [ "mode-switch__link", { "mode-switch__link--current": current_page?(path) } ],
+                    aria: { current: current_page?(path) ? "page" : nil } %>
+            <% end %>
+          </nav>
+          <%= button_to "ログアウト", session_path, method: :delete, class: "button button--ghost button--small",
+                data: { turbo_confirm: "ログアウトしますか？" } %>
+        </div>
       </header>
     <% end %>
 
     <main class="main">
-      <% if flash[:alert] %>
-        <p class="flash" role="alert"><%= flash[:alert] %></p>
-      <% end %>
+      <div class="container">
+        <% if flash[:alert] %>
+          <p class="flash flash--alert" role="alert"><%= flash[:alert] %></p>
+        <% end %>
 
-      <%= yield %>
+        <%= yield %>
+      </div>
     </main>
   </body>
 </html>

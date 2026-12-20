@@ -6,14 +6,14 @@
 
   <%= form_with model: @user, url: first_run_path, class: "auth__form" do |form| %>
     <% if @user.errors.any? %>
-      <ul class="errors" role="alert">
+      <ul class="form-errors" role="alert">
         <% @user.errors.full_messages.each do |message| %>
           <li><%= message %></li>
         <% end %>
       </ul>
     <% end %>
-    <%= form.password_field :password, required: true, autofocus: true, autocomplete: "new-password", placeholder: "パスワード", maxlength: 72, aria: { label: "パスワード" }, class: "input" %>
-    <%= form.password_field :password_confirmation, required: true, autocomplete: "new-password", placeholder: "パスワード（確認）", maxlength: 72, aria: { label: "パスワード（確認）" }, class: "input" %>
-    <%= form.submit "はじめる", class: "btn btn--primary" %>
+    <%= form.password_field :password, required: true, autofocus: true, autocomplete: "new-password", placeholder: "パスワード", maxlength: 72, aria: { label: "パスワード" }, class: "form-input" %>
+    <%= form.password_field :password_confirmation, required: true, autocomplete: "new-password", placeholder: "パスワード（確認）", maxlength: 72, aria: { label: "パスワード（確認）" }, class: "form-input" %>
+    <%= form.submit "はじめる", class: "button button--primary" %>
   <% end %>
 </div>
