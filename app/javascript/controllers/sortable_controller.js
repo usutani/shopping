@@ -66,15 +66,25 @@ export default class extends Controller {
     event.preventDefault()
     this.dropped = true
 
-    const item = this.dragged
+    try {
+      const response = await this.#save(this.dragged)
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    } catch (error) {
+      console.error(error)
+      alert("並べ替えを保存できませんでした。もう一度お試しください。")
+    } finally {
+      this.#refresh()
+    }
+  }
+
+  #save(item) {
     if (this.activeGap) {
-      await this.#request("POST", "/groups", { item_id: item.dataset.itemId, position: this.activeGap.dataset.position })
+      return this.#request("POST", "/groups", { item_id: item.dataset.itemId, position: this.activeGap.dataset.position })
     } else {
       const group = item.closest(".item-list__group")
       const position = Array.from(group.children).indexOf(item)
-      await this.#request("PATCH", item.dataset.positionUrl, { group_id: group.dataset.groupId, position })
+      return this.#request("PATCH", item.dataset.positionUrl, { group_id: group.dataset.groupId, position })
     }
-    this.#refresh()
   }
 
   #highlightGap(gap) {

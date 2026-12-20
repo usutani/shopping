@@ -15,8 +15,12 @@ module Item::Pickable
     picked? && pick.purchased?
   end
 
+  # 素早い2回のタップなどで同時に作られたときは、先にできた Pick を使う。
   def pick!
     pick || create_pick!
+  rescue ActiveRecord::RecordNotUnique
+    association(:pick).reset
+    pick
   end
 
   def unpick!

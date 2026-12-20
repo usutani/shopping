@@ -23,7 +23,7 @@ class ItemsController < ApplicationController
     if @item.update(item_params)
       redirect_to root_path
     else
-      render :edit, status: :unprocessable_entity
+      redirect_to root_path, alert: "品物の名前を入力してください。"
     end
   end
 

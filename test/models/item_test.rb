@@ -55,6 +55,17 @@ class ItemTest < ActiveSupport::TestCase
     assert_not item.reload.picked?
   end
 
+  test "pick when another request has just picked it" do
+    item = items(:banana)
+    assert_not item.picked?
+
+    other = Pick.create!(item_id: item.id)
+
+    assert_no_difference -> { Pick.count } do
+      assert_equal other, item.pick!
+    end
+  end
+
   test "purchase and unpurchase" do
     item = items(:apple)
 

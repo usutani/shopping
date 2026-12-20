@@ -39,6 +39,14 @@ class ItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "青りんご", items(:apple).reload.name
   end
 
+  test "update with a blank name" do
+    patch item_path(items(:apple)), params: { item: { name: " " } }
+
+    assert_redirected_to root_path
+    assert_equal "品物の名前を入力してください。", flash[:alert]
+    assert_equal "りんご", items(:apple).reload.name
+  end
+
   test "destroy" do
     assert_difference -> { Item.count }, -1 do
       delete item_path(items(:banana))
