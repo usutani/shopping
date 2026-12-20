@@ -1,0 +1,28 @@
+<% content_for :title, "買い物 | 買い物メモ" %>
+
+<% groups = @groups.map { |group| group.items.select(&:picked?) }.reject(&:empty?) %>
+
+<div class="list">
+  <div class="gap"></div>
+  <% groups.each do |items| %>
+    <ol class="group">
+      <% items.each do |item| %>
+        <%= tag.li class: [ "item", { "item--purchased": item.purchased? } ], id: dom_id(item, :row) do %>
+          <%= button_to item_purchase_path(item), method: item.purchased? ? :delete : :post, class: "item__toggle", form_class: "item__form",
+                aria: { pressed: item.purchased? } do %>
+            <span class="item__box" aria-hidden="true"></span>
+            <span class="item__name"><%= item.name %></span>
+          <% end %>
+        <% end %>
+      <% end %>
+    </ol>
+    <div class="gap"></div>
+  <% end %>
+</div>
+
+<% if groups.none? %>
+  <p class="blank">「準備」で今回買う品物を選んでください。</p>
+<% end %>
+
+<%= button_to "新しい買い物を始める", restart_path, class: "btn restart",
+      data: { turbo_confirm: "買ったチェックをすべて外して、準備に戻ります。よろしいですか？" } %>

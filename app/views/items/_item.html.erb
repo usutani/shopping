@@ -1,0 +1,14 @@
+<%= tag.li class: [ "item", { "item--picked": item.picked? } ], id: dom_id(item, :row),
+      data: { sortable_target: "item", item_id: item.id, position_url: item_position_path(item), action: "dragstart->sortable#start dragend->sortable#end" } do %>
+  <span class="item__handle" data-action="mousedown->sortable#grab" aria-hidden="true">⋮⋮</span>
+  <%= turbo_frame_tag item, class: "item__frame" do %>
+    <div class="item__body">
+      <%= button_to item_pick_path(item), method: item.picked? ? :delete : :post, class: "item__toggle", form_class: "item__form",
+            aria: { pressed: item.picked? }, data: { turbo_frame: "_top" } do %>
+        <span class="item__check" aria-hidden="true">✓</span>
+        <span class="item__name"><%= item.name %></span>
+      <% end %>
+      <%= link_to "✎", edit_item_path(item), class: "item__edit", aria: { label: "#{item.name}を編集" } %>
+    </div>
+  <% end %>
+<% end %>

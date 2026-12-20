@@ -1,0 +1,31 @@
+require "test_helper"
+
+class BackupJobTest < ActiveJob::TestCase
+  # VACUUM INTO はトランザクションの中では実行できない
+  self.use_transactional_tests = false
+
+  setup { @directory = Pathname(Dir.mktmpdir) }
+  teardown { FileUtils.rm_rf @directory }
+
+  test "writes a copy of the database" do
+    BackupJob.perform_now(directory: @directory)
+
+    backup = @directory.join("#{Date.current.iso8601}.sqlite3")
+    assert backup.exist?
+
+    db = SQLite3::Database.new(backup.to_s)
+    assert_equal Item.count, db.get_first_value("SELECT COUNT(*) FROM items")
+  ensure
+    db&.close
+  end
+
+  test "removes backups older than 30 days" do
+    old = @directory.join("#{(Date.current - 31).iso8601}.sqlite3").tap { FileUtils.touch _1 }
+    recent = @directory.join("#{(Date.current - 29).iso8601}.sqlite3").tap { FileUtils.touch _1 }
+
+    BackupJob.perform_now(directory: @directory)
+
+    assert_not old.exist?
+    assert recent.exist?
+  end
+end

@@ -1,0 +1,6 @@
+apple:
+  item: apple
+
+milk:
+  item: milk
+  purchased_at: <%= 1.hour.ago.to_fs(:db) %>

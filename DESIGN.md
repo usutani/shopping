@@ -62,8 +62,8 @@ Pick     (item_id [unique], purchased_at)        # 選択／購入済み
 - `Group has_many :items, -> { order(:position) }`。中の品物がなくなったら削除する。
 - `Item belongs_to :group`、`has_one :pick, dependent: :destroy`。
 - 状態は Fizzy の Closure と同じ考え方で、フラグではなくレコード（`Pick`）で表す。
-  - `item.pick` / `item.unpick` / `item.picked?`
-  - `item.purchase` / `item.unpurchase` / `item.purchased?`
+  - `item.pick!` / `item.unpick!` / `item.picked?`（`item.pick` は関連の読み出しに使うため、操作は `!` 付きにする）
+  - `item.purchase!` / `item.unpurchase!` / `item.purchased?`
   - `Pick.restart_all`：すべての `purchased_at` を空にする
 - 並び順は concern（`Positioned` など）にまとめる。
 
@@ -121,7 +121,7 @@ resource  :first_run, only: %i[ show create ]
 - `tailscale serve` で HTTPS にし、Tailscale につながった端末（PC・スマートフォン）からだけ開けるようにする。インターネットには公開しない。
   - Puma は localhost で待ち受ける。
   - Rails は `config.assume_ssl = true` / `config.force_ssl = true` のまま動かす。
-  - `config/environments/production.rb` で `config.hosts << ".ts.net"` を許可する。
+  - `config/environments/production.rb` で `*.ts.net` のホスト名を許可する。`".ts.net"` の書き方では1階層のサブドメインしか許可されず、`<PC名>.<tailnet名>.ts.net` が拒否されるため、正規表現 `/(?:[a-z0-9-]+\.)+ts\.net/i` で指定する。
 - 本番のデータ（`storage/`）は開発用とは別のディレクトリに置く。
 - 死活監視は `/up`。
 
@@ -146,11 +146,11 @@ resource  :first_run, only: %i[ show create ]
 - スマートフォンからは Tailscale 経由で確認する。
   - PC で `tailscale serve 3000` を実行し、`https://<PC名>.<tailnet名>.ts.net` で開く。
   - 開発サーバーは localhost のまま（LAN には公開しない）。HTTPS になるので PWA の確認もできる。
-- `config/environments/development.rb` で `config.hosts << ".ts.net"` を許可する。
+- `config/environments/development.rb` でも同じ正規表現で `*.ts.net` を許可する。
 
 ## 10. 実装の順番
 
-1. `rails new`（`--skip-docker --skip-kamal --skip-thruster`）で雛形を作り、credentials を削除する
+1. `rails new`（`--skip-docker --skip-kamal --skip-thruster --skip-jbuilder --skip-action-mailer --skip-action-mailbox --skip-action-text --skip-active-storage`）で雛形を作り、credentials を削除する
 2. 最初の起動時のパスワード設定とログイン、`password:reset` タスク
 3. 品物の追加・編集・削除（Turbo Frame でその場で編集）
 4. 選択と購入済み、準備モード／買い物モード、「新しい買い物を始める」

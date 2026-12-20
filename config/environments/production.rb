@@ -60,12 +60,10 @@ Rails.application.configure do
   # Only use :id for inspections in production.
   config.active_record.attributes_for_inspect = [ :id ]
 
-  # Enable DNS rebinding protection and other `Host` header attacks.
-  # config.hosts = [
-  #   "example.com",     # Allow requests from example.com
-  #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`
-  # ]
-  #
+  # Tailscale（tailscale serve）経由でだけ使う。ホスト名は <PC名>.<tailnet名>.ts.net
+  # ".ts.net" の書き方では1階層のサブドメインしか許可されないため、正規表現で指定する
+  config.hosts = [ /(?:[a-z0-9-]+\.)+ts\.net/i, "localhost" ]
+
   # Skip DNS rebinding protection for the default health check endpoint.
-  # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
 end

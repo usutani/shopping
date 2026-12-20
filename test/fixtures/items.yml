@@ -1,0 +1,14 @@
+apple:
+  group: fruits
+  name: りんご
+  position: 0
+
+banana:
+  group: fruits
+  name: バナナ
+  position: 1
+
+milk:
+  group: dairy
+  name: 牛乳
+  position: 0
