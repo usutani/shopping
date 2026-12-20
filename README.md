@@ -135,6 +135,7 @@ Environment=PORT=3101
 Environment=SOLID_QUEUE_IN_PUMA=true
 Environment=DATABASE_PATH=%h/.local/share/shopping/production.sqlite3
 ExecStart=/usr/bin/mise exec -- bin/dev --tailscale -b 127.0.0.1
+SuccessExitStatus=143
 Restart=on-failure
 RestartSec=10
 
@@ -143,6 +144,8 @@ WantedBy=default.target
 ```
 
 本番モードの Puma は既定で `0.0.0.0` で待ち受けるため、`-b 127.0.0.1` で tailnet 経由のみに絞る。
+`systemctl --user stop` で止めると `bin/dev` は 143（128 + SIGTERM）で終了する。
+`SuccessExitStatus=143` は、これを失敗ではなく正常な停止として扱わせるための指定。
 
 ```bash
 systemctl --user daemon-reload
