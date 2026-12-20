@@ -1,0 +1,169 @@
+# 買い物メモ 設計書
+
+37signals の Campfire / Writebook / Fizzy を参考に、Rails-way で作る買い物メモアプリ。家の Linux PC で本番モードで動かし、Tailscale 経由で使う。
+
+## 1. 要件
+
+- 品物（買い物の候補）の一覧を表示する。品物の項目は名前のみ。
+- 品物は追加・編集・削除できる。
+- 品物の並び順を変更できる。
+- 品物はグループ化できる。グループ名は持たず、グループ間のスペースで区別する。
+- 候補の一覧から今回の買い物分を選ぶ。1日に1回程度使い、2回使う日もある。
+- 買い物中に「買った」チェックを付けられる。
+- PC とスマートフォンに対応する。
+- 利用者は自分1人。
+- 画面は日本語のみ。
+- オンラインでの利用を前提とする（オフライン対応はしない）。
+
+## 2. 品物の状態
+
+| 状態 | 意味 | 表現 |
+|---|---|---|
+| 未選択 | 候補のみ | `Pick` なし |
+| 選択 | 今回買う | `Pick` あり、`purchased_at` が空 |
+| 購入済み | 買い物中にチェックした | `Pick` あり、`purchased_at` あり |
+
+## 3. 画面とモード
+
+### 準備モード（家で使う）
+- 候補をすべて、グループごとに表示する。グループの間は余白で区切る。
+- 品物をタップすると選ぶ／外すが切り替わる。
+- 選んだ品物には背景色とチェック印を付ける。選んでいない品物は通常表示（グレー表示はしない）。
+- 品物の追加・編集・削除ができる。編集はその場で行う（Turbo Frame）。
+- 新しく追加した品物は一覧の最後（最後のグループの末尾）に入る。
+
+### 買い物モード（お店で使う）
+- 選んだ品物だけを表示する。未選択の品物は表示しない。
+- タップすると購入済みのチェックが付く／外れる。購入済みにはチェック印と取り消し線を付ける。
+
+### 新しい買い物を始める
+- ボタンで手動で始める。
+- すべての `Pick` の `purchased_at` を空にして準備モードに戻る。
+- 選択は前回のまま引き継ぐ。表示された前回の選択をオン・オフして今回分を決める。
+- 過去の買い物の記録は持たない（記録を見る画面も作らない）。
+
+### 並べ替えとグループ分け
+- PC：ドラッグ＆ドロップで並べ替える。
+  - 品物をほかのグループへドラッグすると、そのグループへ移る。
+  - グループの間の空いた場所へドラッグすると、新しいグループができる。
+  - 品物がなくなったグループは自動で削除する。
+- スマートフォン：並べ替えとグループ分けは行わない（ドラッグ用の取っ手を表示しない）。
+
+## 4. モデル
+
+```
+User     (password_digest)                       # 1件のみ
+Session  (user_id, user_agent, ip_address)       # ログインした端末ごと
+Group    (position)                              # 名前なし
+Item     (name, group_id, position)              # 候補
+Pick     (item_id [unique], purchased_at)        # 選択／購入済み
+```
+
+- `Group has_many :items, -> { order(:position) }`。中の品物がなくなったら削除する。
+- `Item belongs_to :group`、`has_one :pick, dependent: :destroy`。
+- 状態は Fizzy の Closure と同じ考え方で、フラグではなくレコード（`Pick`）で表す。
+  - `item.pick` / `item.unpick` / `item.picked?`
+  - `item.purchase` / `item.unpurchase` / `item.purchased?`
+  - `Pick.restart_all`：すべての `purchased_at` を空にする
+- 並び順は concern（`Positioned` など）にまとめる。
+
+## 5. 認証
+
+Rails 8 の認証ジェネレーター（`bin/rails generate authentication`）をもとに、パスワードのみの方式にする。
+
+- 最初の起動時（`User` が0件のとき）にパスワード設定画面を表示する。設定後はそのままログイン状態にする。
+- ログイン画面はパスワードの入力欄のみ。
+- パスワードは `has_secure_password`（bcrypt）で保存する。
+- ログイン状態は署名付きの永続 Cookie と `Session` レコードで保持する。端末ごとに最初の1回だけログインすればよい。
+- `rate_limit` でログインの試行回数を制限する（例：3分間に10回）。
+- ログイン画面と最初のパスワード設定画面以外は、すべてログインが必要。
+- メール送信は使わない。パスワードを忘れた場合はサーバーで次のコマンドを実行する。`User` と `Session` を削除し、次のアクセスで最初のパスワード設定画面に戻る。品物などのデータは残る。
+  ```bash
+  RAILS_ENV=production bin/rails password:reset
+  ```
+- 複数人での利用、および `Account` によるマルチテナントは採用しない（必要になった時点で検討する）。
+
+## 6. ルーティング
+
+```ruby
+root "items#index"                                   # 準備モード
+
+resources :items, only: %i[ create edit update destroy ] do
+  scope module: :items do
+    resource :pick,     only: %i[ create destroy ]   # 選ぶ／外す
+    resource :purchase, only: %i[ create destroy ]   # 買った／取り消し
+    resource :position, only: :update                # 並べ替え（group_id と position を受け取る）
+  end
+end
+resources :groups,  only: :create                    # 空いた場所へのドロップで新しいグループを作り、品物を移す
+resource  :shopping, only: :show                     # 買い物モード
+resource  :restart,  only: :create                   # 新しい買い物を始める
+
+resource  :session,   only: %i[ new create destroy ]
+resource  :first_run, only: %i[ show create ]
+```
+
+## 7. 技術スタック
+
+- Rails 8、Ruby 最新安定版
+- SQLite、Solid Cache / Solid Queue / Solid Cable（Redis などの外部サービスは使わない）
+- Hotwire（Turbo + Stimulus）、importmap、Propshaft（Node.js のビルドなし）
+- 並べ替えは Stimulus と HTML 標準のドラッグ＆ドロップで実装する（ライブラリは追加しない）
+- CSS はフレームワークを使わない素の CSS（CSS 変数とネスト）。スマートフォンを基準に PC へ広げる。ダークモードに対応する。
+- PWA の manifest を用意し、スマートフォンのホーム画面に追加できるようにする。
+
+## 8. 運用（家の Linux PC）
+
+### 構成
+- 家の Linux PC で、本番モード（`RAILS_ENV=production`）の Rails（Puma）を動かす。Docker は使わない。
+- systemd のサービスとして登録し、PC の起動時に自動で立ち上げる。
+- Solid Queue は Puma の中で動かす（`SOLID_QUEUE_IN_PUMA=true`）。
+- `tailscale serve` で HTTPS にし、Tailscale につながった端末（PC・スマートフォン）からだけ開けるようにする。インターネットには公開しない。
+  - Puma は localhost で待ち受ける。
+  - Rails は `config.assume_ssl = true` / `config.force_ssl = true` のまま動かす。
+  - `config/environments/production.rb` で `config.hosts << ".ts.net"` を許可する。
+- 本番のデータ（`storage/`）は開発用とは別のディレクトリに置く。
+- 死活監視は `/up`。
+
+### 秘密情報
+- Rails の credentials（`config/credentials.yml.enc` と `config/master.key`）は使わない。`rails new` で作られたものは削除する。
+- 本番の `secret_key_base` は環境変数 `SECRET_KEY_BASE` から読む。値は `bin/rails secret` で一度だけ作り、systemd の環境ファイル（権限 600）に書く。
+- 開発・テストでは Rails が `tmp/local_secret.txt` を自動生成する。ローカルで動かすときに秘密鍵の受け渡しは不要（`git clone` して `bin/setup` するだけ）。
+- 秘密情報が必要になったら、その時点で利用者自身が `bin/rails credentials:edit` で作る。
+
+### バックアップ
+- 本番の SQLite は WAL モードで動くため、動作中に `storage/production.sqlite3` をそのままコピーしない（直近の変更が抜けたり、壊れたファイルになったりする）。
+- アプリが毎日自動でバックアップを作る。
+  - Solid Queue の定期実行（`config/recurring.yml`）で毎日1回、`BackupJob` が `VACUUM INTO` を実行し、`storage/backups/YYYY-MM-DD.sqlite3` を作る。
+  - 30日分を残し、古いものは削除する。
+  - 作られたファイルは完成済みのコピーなので、好きな場所（外付けディスク、別のマシンなど）へそのままコピーしてよい。
+- 対象は本体のデータベース（`production.sqlite3`）のみ。cache / queue / cable のデータベースは消えても困らないので対象外。
+- 復元：アプリを止め、バックアップファイルを `storage/production.sqlite3` に上書きコピーして起動する。
+
+## 9. ローカル開発とスマートフォンでの確認
+
+- ローカル PC で `bin/setup`（以降は `bin/dev`）で開発サーバーを起動する。
+- スマートフォンからは Tailscale 経由で確認する。
+  - PC で `tailscale serve 3000` を実行し、`https://<PC名>.<tailnet名>.ts.net` で開く。
+  - 開発サーバーは localhost のまま（LAN には公開しない）。HTTPS になるので PWA の確認もできる。
+- `config/environments/development.rb` で `config.hosts << ".ts.net"` を許可する。
+
+## 10. 実装の順番
+
+1. `rails new`（`--skip-docker --skip-kamal --skip-thruster`）で雛形を作り、credentials を削除する
+2. 最初の起動時のパスワード設定とログイン、`password:reset` タスク
+3. 品物の追加・編集・削除（Turbo Frame でその場で編集）
+4. 選択と購入済み、準備モード／買い物モード、「新しい買い物を始める」
+5. PC での並べ替えとグループ分け（ドラッグ＆ドロップ）
+6. 画面の仕上げ（スマートフォンと PC の両対応、ダークモード、PWA）
+7. 運用の準備（systemd のユニットファイルの例、バックアップ）
+
+## 11. やらないこと
+
+- オフライン対応（問題が起きたら別途対応する）
+- 過去の買い物の記録と、それを見る画面
+- 複数人での利用、マルチテナント
+- スマートフォンでの並べ替え
+- 多言語対応
+- ONCE での運用、Docker でのデプロイ（Dockerfile・Kamal は作らない）
+- インターネットへの公開（Tailscale 経由でのみ使う）
