@@ -119,18 +119,19 @@ resource  :first_run, only: %i[ show create ]
 
 ### 構成
 - 家の Linux PC で、本番モード（`RAILS_ENV=production`）の Rails（Puma）を動かす。Docker は使わない。
-- systemd のサービスとして登録し、PC の起動時に自動で立ち上げる。
+- 普段使い用は開発用とは別のフォルダ（例：`~/Work/shopping-live`）に置く。
+- systemd のユーザーサービスとして登録し、`bin/dev --tailscale -b 127.0.0.1`（`PORT=3101`）で起動する。
 - Solid Queue は Puma の中で動かす（`SOLID_QUEUE_IN_PUMA=true`）。
 - `tailscale serve` で HTTPS にし、Tailscale につながった端末（PC・スマートフォン）からだけ開けるようにする。インターネットには公開しない。
+  - `bin/dev --tailscale` が `tailscale serve --https=4<PORT>` を設定し、終了時に解除する（coffee-recipes の `bin/dev` と同じ仕組み）。URL は `https://<マシン名>.<tailnet>.ts.net:43101/`。
   - Puma は localhost で待ち受ける。
   - Rails は `config.assume_ssl = true` / `config.force_ssl = true` のまま動かす。
   - `config/environments/production.rb` で `*.ts.net` のホスト名を許可する。`".ts.net"` の書き方では1階層のサブドメインしか許可されず、`<PC名>.<tailnet名>.ts.net` が拒否されるため、正規表現 `/(?:[a-z0-9-]+\.)+ts\.net/i` で指定する。
-- 本番のデータ（`storage/`）は開発用とは別のディレクトリに置く。
 - 死活監視は `/up`。
 
 ### 秘密情報
 - Rails の credentials（`config/credentials.yml.enc` と `config/master.key`）は使わない。`rails new` で作られたものは削除する。
-- 本番の `secret_key_base` は環境変数 `SECRET_KEY_BASE` から読む。値は `bin/rails secret` で一度だけ作り、systemd の環境ファイル（権限 600）に書く。
+- 本番の `secret_key_base` は環境変数 `SECRET_KEY_BASE` から読む。値は `bin/rails secret` で一度だけ作り、環境ファイル `~/.config/shopping/env`（権限 600）に書いて systemd から読ませる。
 - 開発・テストでは Rails が `tmp/local_secret.txt` を自動生成する。ローカルで動かすときに秘密鍵の受け渡しは不要（`git clone` して `bin/setup` するだけ）。
 - 秘密情報が必要になったら、その時点で利用者自身が `bin/rails credentials:edit` で作る。
 
@@ -145,11 +146,12 @@ resource  :first_run, only: %i[ show create ]
 
 ## 9. ローカル開発とスマートフォンでの確認
 
-- ローカル PC で `bin/setup`（以降は `bin/dev`）で開発サーバーを起動する。
-- スマートフォンからは Tailscale 経由で確認する。
-  - PC で `tailscale serve 3000` を実行し、`https://<PC名>.<tailnet名>.ts.net` で開く。
-  - 開発サーバーは localhost のまま（LAN には公開しない）。HTTPS になるので PWA の確認もできる。
-- `config/environments/development.rb` でも同じ正規表現で `*.ts.net` を許可する。
+- `bin/dev` で開発サーバーを起動する。既定のポートは 3100（coffee-recipes の 3000 / 3001 と同じ PC で同時に動かせるように）。
+- スマートフォンからは `bin/dev --tailscale` で確認する（coffee-recipes の `bin/dev --tailscale` と同じもの）。
+  - `tailscale serve --bg --https=4<PORT> localhost:<PORT>` で tailnet 内に HTTPS で公開し、`https://<マシン名>.<tailnet>.ts.net:43100/` を表示する。
+  - 自分のホスト名を `RAILS_DEVELOPMENT_HOSTS` に入れて Rails を起動するので、`development.rb` にホストの設定は書かない。
+  - サーバーを止めると公開設定を解除する。
+- ポートの割り当て：開発 3100 → 43100、普段使い 3101 → 43101。
 
 ## 10. 実装の順番
 
