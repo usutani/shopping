@@ -1,11 +1,11 @@
 <%= turbo_frame_tag @item, class: "item__frame" do %>
-  <div class="item-editor" data-controller="editor" data-action="turbo:submit-start->editor#release">
+  <div class="item-editor" data-controller="editor" data-action="turbo:submit-start->editor#release turbo:click->editor#release">
     <%= form_with model: @item, class: "item-editor__form", data: { turbo_frame: "_top" } do |form| %>
       <%= form.text_field :name, required: true, autofocus: true, autocomplete: "off", aria: { label: "品物の名前" }, class: "form-input" %>
       <%= form.submit "保存", class: "button button--primary" %>
     <% end %>
     <div class="item-editor__actions">
-      <%= link_to "キャンセル", root_path, class: "button button--secondary" %>
+      <%= link_to "キャンセル", root_path, class: "button button--secondary", data: { turbo_frame: "_top" } %>
       <%= button_to "削除", item_path(@item), method: :delete, class: "button button--danger-ghost",
             data: { turbo_frame: "_top", turbo_confirm: "「#{@item.name}」を削除しますか？" } %>
     </div>
