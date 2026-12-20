@@ -28,4 +28,23 @@ class BackupJobTest < ActiveJob::TestCase
     assert_not old.exist?
     assert recent.exist?
   end
+
+  test "keeps backups made by bin/update-live" do
+    update_backup = @directory.join("production-20200101-120000.sqlite3").tap { FileUtils.touch _1 }
+
+    BackupJob.perform_now(directory: @directory)
+
+    assert update_backup.exist?
+  end
+
+  test "writes next to the database by default" do
+    database = Pathname(ApplicationRecord.connection_db_config.database).expand_path(Rails.root)
+    backup = database.dirname.join("backups", "#{Date.current.iso8601}.sqlite3")
+
+    BackupJob.perform_now
+
+    assert backup.exist?
+  ensure
+    FileUtils.rm_f backup
+  end
 end

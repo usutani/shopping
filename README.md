@@ -55,6 +55,8 @@ tailscale serve --https=43100 off
 
 - フォルダ: `~/Work/shopping-live`（`git worktree add --detach ~/Work/shopping-live master` で作る）
 - 秘密鍵: 開発用フォルダの `config/master.key` をコピーして置く
+- DB: `~/.local/share/shopping/production.sqlite3`（`DATABASE_PATH` で指定。worktree を作り直しても残る）
+- バックアップ: `~/.local/share/shopping/backups/`（毎日の `YYYY-MM-DD.sqlite3` を30日分、更新前の `production-*.sqlite3` を最新10件）
 - サービス: systemd のユーザーサービス `shopping`（ログイン時に起動）
 - URL: `https://<マシン名>.<tailnet>.ts.net:43101/`（ポート 3101 を `bin/dev --tailscale` で公開）
 
@@ -108,7 +110,11 @@ RAILS_ENV=production bin/rails assets:precompile
 ```
 
 ```bash
-RAILS_ENV=production bin/rails db:prepare
+mkdir -p ~/.local/share/shopping
+```
+
+```bash
+RAILS_ENV=production DATABASE_PATH=~/.local/share/shopping/production.sqlite3 bin/rails db:prepare
 ```
 
 ### systemd に登録する
@@ -127,6 +133,7 @@ WorkingDirectory=%h/Work/shopping-live
 Environment=RAILS_ENV=production
 Environment=PORT=3101
 Environment=SOLID_QUEUE_IN_PUMA=true
+Environment=DATABASE_PATH=%h/.local/share/shopping/production.sqlite3
 ExecStart=/usr/bin/mise exec -- bin/dev --tailscale -b 127.0.0.1
 Restart=on-failure
 RestartSec=10
@@ -153,32 +160,32 @@ sudo loginctl enable-linger $USER
 
 ### 更新する
 
-```bash
-cd ~/Work/shopping-live && git fetch && git checkout --detach origin/master && bundle install
-```
+master にコミットした変更を普段使いに反映するには、開発用フォルダで次を実行する。
+DB のバックアップ、master への切り替え、gem のインストール、マイグレーション、アセットのビルド、
+サービスの再起動と起動確認（`/up`）までを行う（coffee-recipes の `bin/update-live` と同じ。品物は普段使いの画面で
+登録するデータなので、シードは投入しない）。
 
 ```bash
-RAILS_ENV=production bin/rails assets:precompile
+bin/update-live
 ```
 
-```bash
-RAILS_ENV=production bin/rails db:prepare
-```
-
-```bash
-systemctl --user restart shopping
-```
+状態とログは `systemctl --user status shopping`、`journalctl --user -u shopping -f` で確認する。
 
 ### バックアップ
 
-毎日 4 時に `storage/backups/YYYY-MM-DD.sqlite3` が作られ、30 日分が残る。このファイルはそのままコピーしてよい。`storage/production.sqlite3` を動作中にコピーしてはいけない。
+`~/.local/share/shopping/backups/` に次の2種類が作られる。どちらもそのままコピーしてよい。
+`production.sqlite3` を動作中にコピーしてはいけない。
 
-復元するときは、サービスを止めてからバックアップファイルを `storage/production.sqlite3` に上書きし、`storage/production.sqlite3-wal` と `storage/production.sqlite3-shm` があれば削除して起動する。
+- `YYYY-MM-DD.sqlite3`：毎日 4 時にアプリが作る。30 日分が残る。
+- `production-YYYYMMDD-HHMMSS.sqlite3`：`bin/update-live` が更新の前に作る。最新 10 件が残る。
+
+復元するときは、サービスを止めてからバックアップファイルを `production.sqlite3` に上書きし、
+`production.sqlite3-wal` と `production.sqlite3-shm` があれば削除して起動する。
 
 ### パスワードを忘れたとき
 
 ```bash
-cd ~/Work/shopping-live && RAILS_ENV=production bin/rails password:reset
+cd ~/Work/shopping-live && RAILS_ENV=production DATABASE_PATH=~/.local/share/shopping/production.sqlite3 bin/rails password:reset
 ```
 
 次にアクセスしたときに、パスワードの設定画面が出る。品物などのデータは残る。

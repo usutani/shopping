@@ -29,7 +29,8 @@ test:
 production:
   primary:
     <<: *default
-    database: storage/production.sqlite3
+    # 普段使い用は worktree の外に置く（bin/update-live と README を参照）
+    database: <%= ENV.fetch("DATABASE_PATH", "storage/production.sqlite3") %>
   cache:
     <<: *default
     database: storage/production_cache.sqlite3
