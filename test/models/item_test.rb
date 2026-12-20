@@ -33,6 +33,29 @@ class ItemTest < ActiveSupport::TestCase
     assert_equal [ items(:apple), items(:milk), items(:banana) ], groups(:fruits).items.reload.to_a
   end
 
+  test "move to a negative position puts the item first" do
+    items(:milk).move_to groups(:fruits), -1
+
+    assert_equal [ items(:milk), items(:apple), items(:banana) ], groups(:fruits).items.reload.to_a
+    assert_equal [ 0, 1, 2 ], groups(:fruits).items.pluck(:position)
+  end
+
+  test "move past the end puts the item last" do
+    items(:apple).move_to groups(:fruits), 99
+
+    assert_equal [ items(:banana), items(:apple) ], groups(:fruits).items.reload.to_a
+    assert_equal [ 0, 1 ], groups(:fruits).items.pluck(:position)
+  end
+
+  test "moving the only item into a new group next to its own removes the old group" do
+    new_group = Group.insert_at(2)
+    items(:milk).move_to new_group, 0
+
+    assert_not Group.exists?(ActiveRecord::FixtureSet.identify(:dairy))
+    assert_equal [ groups(:fruits), new_group ], Group.ordered.to_a
+    assert_equal [ items(:milk) ], new_group.items.to_a
+  end
+
   test "moving the last item out removes the empty group" do
     items(:milk).move_to groups(:fruits), 0
 

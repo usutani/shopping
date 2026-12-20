@@ -8,10 +8,16 @@ export default class extends Controller {
   static targets = [ "item", "group", "gap" ]
 
   grab(event) {
-    event.currentTarget.closest(".item").draggable = true
+    const item = event.currentTarget.closest(".item")
+    item.draggable = true
+    // ドラッグせずにボタンを離したときは元に戻す（ドラッグ中は mouseup が来ない）
+    document.addEventListener("mouseup", () => { item.draggable = false }, { once: true })
   }
 
   start(event) {
+    // 中のリンクなどから伝わってきた dragstart では並べ替えない
+    if (event.target !== event.currentTarget) return
+
     this.dragged = event.currentTarget
     this.dropped = false
     event.dataTransfer.effectAllowed = "move"
@@ -24,6 +30,8 @@ export default class extends Controller {
   }
 
   end() {
+    if (!this.dragged) return
+
     this.element.removeEventListener("dragover", this.over)
     this.element.removeEventListener("drop", this.drop)
     this.element.classList.remove("item-list--dragging")

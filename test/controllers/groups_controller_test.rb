@@ -11,4 +11,11 @@ class GroupsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ items(:banana) ], new_group.items.to_a
     assert_equal [ groups(:fruits), new_group, groups(:dairy) ], Group.ordered.to_a
   end
+
+  test "create with an out-of-range position" do
+    post groups_path, params: { item_id: items(:banana).id, position: 99 }, as: :json
+
+    assert_response :no_content
+    assert_equal [ items(:banana) ], Group.ordered.last.items.to_a
+  end
 end

@@ -1,5 +1,5 @@
 <%= turbo_frame_tag @item, class: "item__frame" do %>
-  <div class="item-editor">
+  <div class="item-editor" data-controller="editor" data-action="turbo:submit-start->editor#release">
     <%= form_with model: @item, class: "item-editor__form", data: { turbo_frame: "_top" } do |form| %>
       <%= form.text_field :name, required: true, autofocus: true, autocomplete: "off", aria: { label: "品物の名前" }, class: "form-input" %>
       <%= form.submit "保存", class: "button button--primary" %>
