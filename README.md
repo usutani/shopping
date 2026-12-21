@@ -61,75 +61,17 @@ tailscale serve --https=43100 off
 
 ### 初回の準備
 
-```bash
-git worktree add --detach ~/Work/shopping-live master
-```
-
-普段使い用のフォルダで実行する。
+開発用フォルダで実行する。worktree の作成、gem のインストール、アセットのビルド、DB の用意、
+systemd のユーザーサービス `shopping` の登録と起動、起動確認（`/up`）までを行う。
+何度実行してもよく、用意できている部分は飛ばす。
 
 ```bash
-cd ~/Work/shopping-live
+bin/setup-live
 ```
 
-```bash
-bundle install
-```
+Ruby を mise で入れている前提で、mise が見つからなければ何も変更せずに止まる。
 
-```bash
-RAILS_ENV=production bin/rails assets:precompile
-```
-
-```bash
-mkdir -p ~/.local/share/shopping
-```
-
-```bash
-RAILS_ENV=production DATABASE_PATH=~/.local/share/shopping/production.sqlite3 bin/rails db:prepare
-```
-
-### systemd に登録する
-
-`~/.config/systemd/user/shopping.service`（Ruby を mise で入れている場合の例。rbenv などの場合は `ExecStart` を合わせる）:
-
-```ini
-[Unit]
-Description=Shopping (daily use, production mode, served on the tailnet)
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=%h/Work/shopping-live
-Environment=RAILS_ENV=production
-Environment=PORT=3101
-Environment=SOLID_QUEUE_IN_PUMA=true
-Environment=DATABASE_PATH=%h/.local/share/shopping/production.sqlite3
-ExecStart=/usr/bin/mise exec -- bin/dev --tailscale -b 127.0.0.1
-SuccessExitStatus=143
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=default.target
-```
-
-本番モードの Puma は既定で `0.0.0.0` で待ち受けるため、`-b 127.0.0.1` で tailnet 経由のみに絞る。
-`systemctl --user stop` で止めると `bin/dev` は 143（128 + SIGTERM）で終了する。
-`SuccessExitStatus=143` は、これを失敗ではなく正常な停止として扱わせるための指定。
-
-```bash
-systemctl --user daemon-reload
-```
-
-```bash
-systemctl --user enable --now shopping
-```
-
-ログインしていなくても PC の起動時に動かしたい場合は、次も実行する。
-
-```bash
-sudo loginctl enable-linger $USER
-```
+sudo が必要な設定と Tailscale の管理コンソールでの設定は、最後に表示される手順に従って手で行う。
 
 ### 更新する
 
