@@ -5,7 +5,7 @@
 #
 #   1. 開発サーバーが動いていれば止まる
 #   2. 今の開発用の DB を storage/ に退避する（最新 5 件を残す）
-#   3. 選んだ DB を sqlite3 の .backup で開発用の DB に書き出す（動作中の本番からでも安全）
+#   3. 選んだ DB を sqlite3 の VACUUM INTO で開発用の DB に書き出す（動作中の本番からでも安全）
 #   4. 環境の記録を development にして、マイグレーションを流す
 #
 #   bin/pull-live          一覧から選ぶ
@@ -15,7 +15,7 @@ require "fileutils"
 
 APP_ROOT = File.expand_path("..", __dir__)
 DATA_DIR = File.join(Dir.home, ".local/share/shopping")
-LIVE_DATABASE_PATH = ENV.fetch("DATABASE_PATH", File.join(DATA_DIR, "production.sqlite3"))
+LIVE_DATABASE_PATH = File.expand_path(ENV.fetch("DATABASE_PATH", File.join(DATA_DIR, "production.sqlite3")))
 BACKUP_DIR = File.join(File.dirname(LIVE_DATABASE_PATH), "backups")
 DEV_DATABASE_PATH = File.join(APP_ROOT, "storage/development.sqlite3")
 SAVED_DEV_DATABASES_TO_KEEP = 5
@@ -29,9 +29,14 @@ def run!(*command, env: {})
   system(env, *command, chdir: APP_ROOT, exception: false) || abort("Error: failed: #{command.join(" ")}")
 end
 
+# .backup の引数はシングルクォートをエスケープできないため、SQL の文字列で渡せる VACUUM INTO を使う
+def copy_database(from, to)
+  run! "sqlite3", from, "VACUUM INTO '#{to.gsub("'", "''")}'"
+end
+
 def describe(path)
   stat = File.stat(path)
-  "#{stat.mtime.strftime("%Y-%m-%d %H:%M")}  #{(stat.size / 1024.0).ceil.to_s.rjust(5)} KB  #{path.delete_prefix("#{Dir.home}/").then { "~/#{it}" }}"
+  "#{stat.mtime.strftime("%Y-%m-%d %H:%M")}  #{(stat.size / 1024.0).ceil.to_s.rjust(5)} KB  #{path.start_with?("#{Dir.home}/") ? path.sub(Dir.home, "~") : path}"
 end
 
 def server_running?
@@ -83,7 +88,7 @@ abort "Error: #{source} not found" unless File.file?(source)
 step "Saving the current development database"
 if File.exist?(DEV_DATABASE_PATH)
   saved = File.join(File.dirname(DEV_DATABASE_PATH), "development-before-pull-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
-  run! "sqlite3", DEV_DATABASE_PATH, ".backup '#{saved}'"
+  copy_database DEV_DATABASE_PATH, saved
   puts saved
   Dir.glob(File.join(File.dirname(DEV_DATABASE_PATH), "development-before-pull-*.sqlite3"))
     .sort.reverse.drop(SAVED_DEV_DATABASES_TO_KEEP).each { File.delete(it) }
@@ -94,7 +99,7 @@ end
 step "Copying #{source}"
 tmp = "#{DEV_DATABASE_PATH}.pull-tmp"
 FileUtils.rm_f(tmp)
-run! "sqlite3", source, ".backup '#{tmp}'"
+copy_database source, tmp
 FileUtils.rm_f([ "#{DEV_DATABASE_PATH}-wal", "#{DEV_DATABASE_PATH}-shm" ])
 File.rename(tmp, DEV_DATABASE_PATH)
 

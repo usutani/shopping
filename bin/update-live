@@ -13,9 +13,9 @@ require "fileutils"
 require "net/http"
 require "time"
 
-LIVE_DIR = ENV.fetch("LIVE_DIR", File.join(Dir.home, "Work/shopping-live"))
-DATA_DIR = File.join(Dir.home, ".local/share/shopping")
 # あとのコマンドは LIVE_DIR で実行するので、相対パスはここで絶対パスにしておく
+LIVE_DIR = File.expand_path(ENV.fetch("LIVE_DIR", File.join(Dir.home, "Work/shopping-live")))
+DATA_DIR = File.join(Dir.home, ".local/share/shopping")
 DATABASE_PATH = File.expand_path(ENV.fetch("DATABASE_PATH", File.join(DATA_DIR, "production.sqlite3")))
 BACKUP_DIR = File.join(File.dirname(DATABASE_PATH), "backups")
 BACKUPS_TO_KEEP = 10

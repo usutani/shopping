@@ -136,7 +136,7 @@ resource  :restart,  only: :create                   # 新しい買い物を始�
   - Solid Queue の定期実行（`config/recurring.yml`）で毎日1回、`BackupJob` が `VACUUM INTO` を実行し、DB と同じフォルダの `backups/YYYY-MM-DD.sqlite3` を作る（普段使いでは `~/.local/share/shopping/backups/`）。
   - 30日分を残し、古いものは削除する（日付の名前のファイルだけを対象にする）。
   - 作られたファイルは完成済みのコピーなので、好きな場所（外付けディスク、別のマシンなど）へそのままコピーしてよい。
-- `bin/update-live` も更新の前に `sqlite3 .backup` で `backups/production-YYYYMMDD-HHMMSS.sqlite3` を作り、最新10件を残す。
+- `bin/update-live` も更新の前に `sqlite3` の `VACUUM INTO` で `backups/production-YYYYMMDD-HHMMSS.sqlite3` を作り、最新10件を残す。
 - 対象は本体のデータベース（`production.sqlite3`）のみ。cache / queue / cable のデータベースは消えても困らないので対象外。
 - 復元：アプリを止め、バックアップファイルを本番 DB（`production.sqlite3`）に上書きコピーし、`-wal` と `-shm` があれば削除して起動する。
 
