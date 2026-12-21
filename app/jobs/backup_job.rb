@@ -26,6 +26,7 @@ class BackupJob < ApplicationJob
       File.rename tmp, path
     end
 
+    # 当日分を含めて KEEP の日数分を残し、それより古いものを消す。
     # 日付の名前のファイル（このジョブが作ったもの）だけを消す。
     # bin/update-live が作る production-*.sqlite3 には触れない。
     def prune(directory)
@@ -33,7 +34,7 @@ class BackupJob < ApplicationJob
 
       directory.children.each do |file|
         name = file.basename.to_s
-        file.delete if name.match?(NAME) && name.delete_suffix(".sqlite3") < cutoff
+        file.delete if name.match?(NAME) && name.delete_suffix(".sqlite3") <= cutoff
       end
     end
 end
