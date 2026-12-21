@@ -124,6 +124,11 @@ unit = unit_file(mise)
 unit_changed = !File.exist?(UNIT_PATH) || File.read(UNIT_PATH) != unit
 if unit_changed
   FileUtils.mkdir_p(File.dirname(UNIT_PATH))
+  # 手で編集した内容や前回の環境変数の値を、あとから確かめられるように残す
+  if File.exist?(UNIT_PATH)
+    FileUtils.cp(UNIT_PATH, "#{UNIT_PATH}.bak")
+    puts "Backed up the previous unit file to #{UNIT_PATH}.bak"
+  end
   File.write(UNIT_PATH, unit)
   run! "systemctl", "--user", "daemon-reload"
   puts "Wrote #{UNIT_PATH}"
