@@ -245,22 +245,29 @@ input {
 }
 
 .item-list__gap {
+  position: relative;
   height: var(--group-gap);
-  border-radius: var(--radius-md);
 }
 
 .item-list__gap:first-child {
   height: 0.5rem;
 }
 
-.item-list--dragging .item-list__gap {
-  height: 2.25rem;
-  margin: 0.25rem 0;
+/* ドラッグ中のドロップ先の枠は、隙間の上下にはみ出して描く。
+   隙間そのものの高さを変えるとレイアウトがずれて、カーソルの下の品物が入れ替わってしまう */
+.item-list--dragging .item-list__gap::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem 0;
   border: 2px dashed var(--color-border-strong);
-  transition: height 100ms;
+  border-radius: var(--radius-md);
 }
 
-.item-list--dragging .item-list__gap--active {
+.item-list--dragging .item-list__gap:first-child::before {
+  inset: -0.5rem 0 -0.75rem;
+}
+
+.item-list--dragging .item-list__gap--active::before {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
 }
