@@ -1,6 +1,8 @@
 module Item::Pickable
   extend ActiveSupport::Concern
 
+  PICK_ATTEMPTS = 3
+
   included do
     has_one :pick, dependent: :destroy
 
@@ -16,11 +18,16 @@ module Item::Pickable
   end
 
   # 素早い2回のタップなどで同時に作られたときは、先にできた Pick を使う。
+  # 読み直すまでの間にその Pick が消されていたら、もう一度作る。
   def pick!
+    attempts ||= 1
     pick || create_pick!
   rescue ActiveRecord::RecordNotUnique
     association(:pick).reset
-    pick
+    raise if attempts >= PICK_ATTEMPTS
+
+    attempts += 1
+    retry
   end
 
   def unpick!
