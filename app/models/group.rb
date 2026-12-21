@@ -1,5 +1,5 @@
 class Group < ApplicationRecord
-  has_many :items, -> { order(:position) }, dependent: :destroy
+  has_many :items, -> { order(:position, :id) }, dependent: :destroy
 
   scope :ordered, -> { order(:position, :id) }
 
@@ -7,7 +7,8 @@ class Group < ApplicationRecord
     def insert_at(index)
       transaction do
         group = new
-        ordered.to_a.insert(index.to_i.clamp(0, count), group).each.with_index do |g, position|
+        groups = ordered.to_a
+        groups.insert(index.to_i.clamp(0, groups.size), group).each.with_index do |g, position|
           g.position = position
           g.save!
         end

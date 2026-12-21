@@ -19,8 +19,8 @@ class BackupJobTest < ActiveJob::TestCase
     db&.close
   end
 
-  test "removes backups older than 30 days" do
-    old = @directory.join("#{(Date.current - 31).iso8601}.sqlite3").tap { FileUtils.touch _1 }
+  test "keeps 30 days of backups including today" do
+    old = @directory.join("#{(Date.current - 30).iso8601}.sqlite3").tap { FileUtils.touch _1 }
     recent = @directory.join("#{(Date.current - 29).iso8601}.sqlite3").tap { FileUtils.touch _1 }
 
     BackupJob.perform_now(directory: @directory)

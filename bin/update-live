@@ -15,7 +15,8 @@ require "time"
 
 LIVE_DIR = ENV.fetch("LIVE_DIR", File.join(Dir.home, "Work/shopping-live"))
 DATA_DIR = File.join(Dir.home, ".local/share/shopping")
-DATABASE_PATH = ENV.fetch("DATABASE_PATH", File.join(DATA_DIR, "production.sqlite3"))
+# あとのコマンドは LIVE_DIR で実行するので、相対パスはここで絶対パスにしておく
+DATABASE_PATH = File.expand_path(ENV.fetch("DATABASE_PATH", File.join(DATA_DIR, "production.sqlite3")))
 BACKUP_DIR = File.join(File.dirname(DATABASE_PATH), "backups")
 BACKUPS_TO_KEEP = 10
 SERVICE = "shopping"
@@ -64,7 +65,8 @@ end
 step "Backing up the database"
 FileUtils.mkdir_p(BACKUP_DIR)
 backup = File.join(BACKUP_DIR, "production-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
-run! "sqlite3", DATABASE_PATH, ".backup '#{backup}'"
+# .backup の引数はシングルクォートをエスケープできないため、SQL の文字列で渡せる VACUUM INTO を使う
+run! "sqlite3", DATABASE_PATH, "VACUUM INTO '#{backup.gsub("'", "''")}'"
 puts backup
 Dir.glob(File.join(BACKUP_DIR, "production-*.sqlite3")).sort.reverse.drop(BACKUPS_TO_KEEP).each { |old| File.delete(old) }
 

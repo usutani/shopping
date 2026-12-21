@@ -7,11 +7,30 @@ import { Turbo } from "@hotwired/turbo-rails"
 export default class extends Controller {
   static targets = [ "item", "group", "gap" ]
 
+  disconnect() {
+    this.release()
+  }
+
   grab(event) {
-    const item = event.currentTarget.closest(".item")
-    item.draggable = true
-    // ドラッグせずにボタンを離したときは元に戻す（ドラッグ中は mouseup が来ない）
-    document.addEventListener("mouseup", () => { item.draggable = false }, { once: true })
+    // 前の並べ替えの保存とページの更新が終わるまでは、次のドラッグを始めさせない
+    if (this.busy) return
+
+    this.release()
+    this.grabbed = event.currentTarget.closest(".item")
+    this.grabbed.draggable = true
+    // ドラッグせずにボタンを離したときは元に戻す（ドラッグ中は mouseup が来ないので end で戻す）
+    document.addEventListener("mouseup", this.release)
+  }
+
+  release = () => {
+    document.removeEventListener("mouseup", this.release)
+    if (this.grabbed) this.grabbed.draggable = false
+    this.grabbed = null
+  }
+
+  // ページの更新が終わったとき（turbo:load）
+  ready() {
+    this.busy = false
   }
 
   start(event) {
@@ -36,7 +55,7 @@ export default class extends Controller {
     this.element.removeEventListener("drop", this.drop)
     this.element.classList.remove("item-list--dragging")
     this.dragged.classList.remove("item--dragging")
-    this.dragged.draggable = false
+    this.release()
     this.#clearGap()
 
     if (!this.dropped) this.#refresh()
@@ -73,6 +92,7 @@ export default class extends Controller {
     if (!this.dragged) return
     event.preventDefault()
     this.dropped = true
+    this.busy = true
 
     try {
       const response = await this.#save(this.dragged)
@@ -120,6 +140,7 @@ export default class extends Controller {
   }
 
   #refresh() {
+    this.busy = true
     Turbo.visit(window.location.href, { action: "replace" })
   }
 }

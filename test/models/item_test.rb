@@ -89,6 +89,31 @@ class ItemTest < ActiveSupport::TestCase
     end
   end
 
+  test "purchase when another request picks and then unpicks it" do
+    item = items(:banana)
+    assert_not item.picked?
+
+    # 先に作られた Pick と衝突し、読み直す前にその Pick が消えた状況
+    creations = 0
+    item.define_singleton_method(:create_pick!) do |*args|
+      creations += 1
+      raise ActiveRecord::RecordNotUnique, "conflict" if creations == 1
+      super(*args)
+    end
+
+    item.purchase!
+
+    assert_equal 2, creations
+    assert items(:banana).reload.purchased?
+  end
+
+  test "items with the same position are ordered by id" do
+    items(:apple).update_column(:position, 1)
+
+    assert_equal groups(:fruits).items.sort_by(&:id), groups(:fruits).items.reload.to_a
+    assert_match(/"position" ASC, "items"."id" ASC/, groups(:fruits).items.to_sql)
+  end
+
   test "purchase and unpurchase" do
     item = items(:apple)
 
