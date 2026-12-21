@@ -54,7 +54,6 @@ tailscale serve --https=43100 off
 本番モードで常駐させる。
 
 - フォルダ: `~/Work/shopping-live`（`git worktree add --detach ~/Work/shopping-live master` で作る）
-- 秘密鍵: 開発用フォルダの `config/master.key` をコピーして置く
 - DB: `~/.local/share/shopping/production.sqlite3`（`DATABASE_PATH` で指定。worktree を作り直しても残る）
 - バックアップ: `~/.local/share/shopping/backups/`（毎日の `YYYY-MM-DD.sqlite3` を30日分、更新前の `production-*.sqlite3` を最新10件）
 - サービス: systemd のユーザーサービス `shopping`（ログイン時に起動）
@@ -62,37 +61,8 @@ tailscale serve --https=43100 off
 
 ### 初回の準備
 
-#### 1. 秘密鍵を作る（開発用フォルダで一度だけ）
-
-本番の `secret_key_base` は Rails の credentials に入れる（coffee-recipes と同じ）。開発用フォルダで次を実行し、
-エディタが開いたら何も変えずに保存して閉じる。`config/credentials.yml.enc`（暗号化された秘密情報）と
-`config/master.key`（復号の鍵）ができる。
-
-```bash
-EDITOR=vim bin/rails credentials:edit
-```
-
-`config/credentials.yml.enc` だけをコミットして push する。`config/master.key` は `.gitignore` で除外されていて、Git には入らない。
-
-```bash
-git add config/credentials.yml.enc && git commit -m "credentials を追加" && git push
-```
-
-`config/master.key` はなくすと credentials を読めなくなるので、パスワードマネージャーなどにも控えておく。
-なくした場合は、`config/credentials.yml.enc` を削除して作り直せばよい（品物のデータは消えない）。
-
-開発モードとテストでは master.key は不要（Rails が `tmp/local_secret.txt` を自動で作って使う）。
-
-#### 2. 普段使い用のフォルダを用意する
-
 ```bash
 git worktree add --detach ~/Work/shopping-live master
-```
-
-開発用フォルダの `config/master.key` をコピーする。
-
-```bash
-cp config/master.key ~/Work/shopping-live/config/master.key
 ```
 
 普段使い用のフォルダで実行する。
