@@ -97,6 +97,15 @@ bin/update-live
 復元するときは、サービスを止めてからバックアップファイルを `production.sqlite3` に上書きし、
 `production.sqlite3-wal` と `production.sqlite3-shm` があれば削除して起動する。
 
+### 開発用の DB に取り込む
+
+普段使いのデータを開発用の DB に取り込むには、開発サーバーを止めて開発用フォルダで次を実行する。
+本番の DB とバックアップの一覧から選ぶ。今の開発用の DB は `storage/` に退避される。
+
+```bash
+bin/pull-live
+```
+
 ### アクセスの制御
 
 パスワード認証はない。tailnet に参加している端末だけが開ける（`bin/dev --tailscale` は tailnet 内だけに公開する
