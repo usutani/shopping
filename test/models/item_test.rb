@@ -89,6 +89,13 @@ class ItemTest < ActiveSupport::TestCase
     end
   end
 
+  test "items with the same position are ordered by id" do
+    items(:apple).update_column(:position, 1)
+
+    assert_equal groups(:fruits).items.sort_by(&:id), groups(:fruits).items.reload.to_a
+    assert_match(/"position" ASC, "items"."id" ASC/, groups(:fruits).items.to_sql)
+  end
+
   test "purchase and unpurchase" do
     item = items(:apple)
 

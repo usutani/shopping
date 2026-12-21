@@ -1,5 +1,5 @@
 class Group < ApplicationRecord
-  has_many :items, -> { order(:position) }, dependent: :destroy
+  has_many :items, -> { order(:position, :id) }, dependent: :destroy
 
   scope :ordered, -> { order(:position, :id) }
 
