@@ -190,3 +190,7 @@ bin/update-live
 パスワード認証はない。tailnet に参加している端末だけが開ける（`bin/dev --tailscale` は tailnet 内だけに公開する
 `tailscale serve` を使い、Funnel は使わない）。tailnet にほかの人の端末を参加させる場合は、Tailscale の ACL で
 この PC へのアクセスを制限する。スマートフォンを紛失したときは、Tailscale の管理画面からその端末を外す。
+
+## ライセンス
+
+MIT License。[LICENSE](LICENSE) を参照してください。
