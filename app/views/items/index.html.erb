@@ -1,6 +1,6 @@
 <% content_for :title, "準備 | 買い物メモ" %>
 
-<div class="item-list" data-controller="sortable">
+<div class="item-list" data-controller="sortable" data-action="turbo:load@document->sortable#ready">
   <%= render "items/gap", position: 0 %>
   <% @groups.each.with_index(1) do |group, position| %>
     <ol class="item-list__group" data-group-id="<%= group.id %>" data-sortable-target="group">
