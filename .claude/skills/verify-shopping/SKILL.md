@@ -76,7 +76,7 @@ $V viewport phone
 |---|---|
 | `$V snapshot LABEL` | `LABEL.aria.txt`（URL、画面、ボタンの状態） |
 | `$V screenshot LABEL` | `LABEL.png` |
-| `$V db LABEL` | `LABEL.db.txt`（グループ、並び順、状態） |
+| `$V db LABEL` | `LABEL.db.txt`（グループ、並び順、状態、買った記録） |
 | 自動 | `commands.log`（操作と結果）、`server.log`（リクエスト） |
 
 証明の基準：

@@ -10,6 +10,7 @@
 - 品物はグループ化できる。グループ名は持たず、グループ間のスペースで区別する。
 - 候補の一覧から今回の買い物分を選ぶ。1日に1回程度使い、2回使う日もある。
 - 買い物中に「買った」チェックを付けられる。
+- 買った品物の履歴を残し、あとから見られる。
 - PC とスマートフォンに対応する。
 - 利用者は自分1人。
 - Tailscale の tailnet に参加している自分の端末からだけ使う（ログインは不要。5章を参照）。
@@ -21,8 +22,8 @@
 | 状態 | 意味 | 表現 |
 |---|---|---|
 | 未選択 | 候補のみ | `Pick` なし |
-| 選択 | 今回買う | `Pick` あり、`purchased_at` が空 |
-| 購入済み | 買い物中にチェックした | `Pick` あり、`purchased_at` あり |
+| 選択 | 今回買う | `Pick` あり、`Purchase` なし |
+| 購入済み | 買い物中にチェックした | `Pick` あり、それを指す `Purchase` あり |
 
 ## 3. 画面とモード
 
@@ -36,12 +37,17 @@
 ### 買い物モード（お店で使う）
 - 選んだ品物だけを表示する。未選択の品物は表示しない。
 - タップすると購入済みのチェックが付く／外れる。購入済みにはチェック印と取り消し線を付ける。
+- チェックを付けると履歴に残り、外すと履歴からも消える（押し間違いの取り消し）。
 
 ### 新しい買い物を始める
 - ボタンで手動で始める。
-- すべての `Pick` の `purchased_at` を空にして準備モードに戻る。
+- すべての `Purchase` を `Pick` から切り離して準備モードに戻る。購入済みのチェックは外れ、履歴は残る。
 - 選択は前回のまま引き継ぐ。表示された前回の選択をオン・オフして今回分を決める。
-- 過去の買い物の記録は持たない（記録を見る画面も作らない）。
+
+### 履歴
+- 買った品物を新しい順に、日ごとに分けて表示する。同じ日の2回の買い物を見分けられるように時刻も出す。
+- 品物の名前は買ったときのもの。あとで品物を外しても、名前を変えても、削除しても、履歴は変わらない。
+- 見るだけの画面で、編集や削除はできない。
 
 ### 並べ替えとグループ分け
 - PC：ドラッグ＆ドロップで並べ替える。
@@ -55,15 +61,17 @@
 ```
 Group    (position)                              # 名前なし
 Item     (name, group_id, position)              # 候補
-Pick     (item_id [unique], purchased_at)        # 選択／購入済み
+Pick     (item_id [unique])                      # 選択
+Purchase (pick_id [unique, null 可], item_name)  # 購入済み／履歴（created_at が買った日時）
 ```
 
 - `Group has_many :items, -> { order(:position) }`。中の品物がなくなったら削除する。
 - `Item belongs_to :group`、`has_one :pick, dependent: :destroy`。
-- 状態は Fizzy の Closure と同じ考え方で、フラグではなくレコード（`Pick`）で表す。
+- `Pick has_one :purchase, dependent: :nullify`。`Purchase` は「買った」という事実を表し、`pick_id` がある間は今回の買い物のチェックを兼ねる。
+- 状態は Fizzy の Closure と同じ考え方で、フラグではなくレコード（`Pick` / `Purchase`）で表す。
   - `item.pick!` / `item.unpick!` / `item.picked?`（`item.pick` は関連の読み出しに使うため、操作は `!` 付きにする）
   - `item.purchase!` / `item.unpurchase!` / `item.purchased?`
-  - `Pick.restart_all`：すべての `purchased_at` を空にする
+  - `Pick.restart_all`：すべての `Purchase` の `pick_id` を空にする
 - 並び順は concern（`Positioned` など）にまとめる。
 
 ## 5. 認証
@@ -93,6 +101,7 @@ end
 resources :groups,  only: :create                    # 空いた場所へのドロップで新しいグループを作り、品物を移す
 resource  :shopping, only: :show                     # 買い物モード
 resource  :restart,  only: :create                   # 新しい買い物を始める
+resources :purchases, only: :index                   # 履歴
 ```
 
 ## 7. 技術スタック
@@ -162,7 +171,7 @@ resource  :restart,  only: :create                   # 新しい買い物を始�
 ## 11. やらないこと
 
 - オフライン対応（問題が起きたら別途対応する）
-- 過去の買い物の記録と、それを見る画面
+- 履歴の編集・削除、集計
 - 複数人での利用、マルチテナント
 - スマートフォンでの並べ替え
 - 多言語対応

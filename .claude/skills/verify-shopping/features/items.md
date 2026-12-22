@@ -23,7 +23,7 @@ Preconditions:
 
 - `$V up` した直後。`items-empty` だけは `$V up --empty` した環境を使う。
 
-- **ボタンで追加。** `$V fill 品物の名前 "  豆腐  " --within .new-item`、`$V click button 追加`、`$V expect button 豆腐 --pressed false`。`$V db items-add` の最後の行が `1 | 2 | 豆腐 | unpicked`。
+- **ボタンで追加。** `$V fill 品物の名前 "  豆腐  " --within .new-item`、`$V click button 追加`、`$V expect button 豆腐 --pressed false`。`$V db items-add` で品物の最後の行が `1 | 2 | 豆腐 | unpicked`。
 - **Enter で追加。** `$V fill 品物の名前 パン --within .new-item`、`$V press Enter`、`$V expect button パン`。
 - **空白だけ。** `$V fill 品物の名前 "   " --within .new-item`、`$V click button 追加`。`$V snapshot items-add-blank` に alert と「品物の名前を入力してください。」が出る。`$V db` の行は増えない。
 - **編集中に別の品物を選ぶ。** `$V click link 豆腐を編集`、`$V click button 玉ねぎ`、`$V expect button 玉ねぎ --pressed true`、`$V expect button 保存 --within .item-editor`。編集欄が開いたまま。

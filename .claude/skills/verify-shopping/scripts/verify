@@ -33,7 +33,7 @@ const HELP = `Usage: verify <command>
   expect-url PATH                  どちらも最大 5 秒待ち、満たさなければ終了コード 1
   snapshot [LABEL]                 アクセシビリティツリー（LABEL を付けると証拠に保存）
   screenshot LABEL                 画面全体の PNG を証拠に保存
-  db [LABEL]                       DB の品物と状態（読み取り専用。LABEL を付けると証拠に保存）
+  db [LABEL]                       DB の品物と状態、買った記録（読み取り専用。LABEL を付けると証拠に保存）
 
 環境が複数動いているときは VERIFY_RUN=<run> で選ぶ。`
 
@@ -466,12 +466,18 @@ function log(state, argv, outcome) {
 }
 
 function db(state) {
-  const sql = `SELECT g.position AS "group", i.position, i.name,
-      CASE WHEN p.id IS NULL THEN 'unpicked' WHEN p.purchased_at IS NULL THEN 'picked' ELSE 'purchased' END AS state
+  const query = (sql) => {
+    const { status, stdout, stderr } = spawnSync("sqlite3", ["-readonly", "-header", "-separator", " | ", state.database, sql], { encoding: "utf8" })
+    return status === 0 ? stdout : fail(stderr)
+  }
+  const items = query(`SELECT g.position AS "group", i.position, i.name,
+      CASE WHEN p.id IS NULL THEN 'unpicked' WHEN b.id IS NULL THEN 'picked' ELSE 'purchased' END AS state
     FROM groups g LEFT JOIN items i ON i.group_id = g.id LEFT JOIN picks p ON p.item_id = i.id
-    ORDER BY g.position, g.id, i.position, i.id`
-  const { status, stdout, stderr } = spawnSync("sqlite3", ["-readonly", "-header", "-separator", " | ", state.database, sql], { encoding: "utf8" })
-  return status === 0 ? stdout || "(no groups)\n" : fail(stderr)
+      LEFT JOIN purchases b ON b.pick_id = p.id
+    ORDER BY g.position, g.id, i.position, i.id`)
+  const purchases = query(`SELECT item_name AS history, CASE WHEN pick_id IS NULL THEN 'detached' ELSE 'attached' END AS pick
+    FROM purchases ORDER BY created_at DESC, id DESC`)
+  return `${items || "(no groups)\n"}\n${purchases || "(no purchases)\n"}`
 }
 
 // --- コマンド ----------------------------------------------------------------

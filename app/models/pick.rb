@@ -1,11 +1,12 @@
 class Pick < ApplicationRecord
   belongs_to :item
+  has_one :purchase, dependent: :nullify
 
   def self.restart_all
-    update_all(purchased_at: nil, updated_at: Time.current)
+    Purchase.where.not(pick_id: nil).update_all(pick_id: nil)
   end
 
   def purchased?
-    purchased_at.present?
+    purchase.present?
   end
 end
