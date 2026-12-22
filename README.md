@@ -51,64 +51,69 @@ tailscale serve --https=43100 off
 ## 普段使い用の環境（本番モード）
 
 開発中のコードやデータが普段使いに影響しないよう、普段使い用は開発用とは別のフォルダに置き、
-本番モードで常駐させる。
+本番モードで常駐させる。更新、tailnet への公開、バックアップは [genkan](https://github.com/usutani/genkan) で行う。
 
 - フォルダ: `~/Work/shopping-live`（`git worktree add --detach ~/Work/shopping-live master` で作る）
 - DB: `~/.local/share/shopping/production.sqlite3`（`DATABASE_PATH` で指定。worktree を作り直しても残る）
 - バックアップ: `~/.local/share/shopping/backups/`（毎日の `YYYY-MM-DD.sqlite3` を30日分、更新前の `production-*.sqlite3` を最新10件）
 - サービス: systemd のユーザーサービス `shopping`（ログイン時に起動）
-- URL: `https://<マシン名>.<tailnet>.ts.net:43101/`（ポート 3101 を `bin/dev --tailscale` で公開）
+- URL: `https://<マシン名>.<tailnet>.ts.net:43101/`（ポート 3101 を genkan が公開）
 
-### 初回の準備
+サービスのファイル `~/.config/systemd/user/shopping.service`：
 
-開発用フォルダで実行する。worktree の作成、gem のインストール、アセットのビルド、DB の用意、
-systemd のユーザーサービス `shopping` の登録と起動、起動確認（`/up`）までを行う。
-何度実行してもよく、用意できている部分は飛ばす。
+```ini
+[Unit]
+Description=Shopping (daily use, production mode, served on the tailnet)
+Wants=network-online.target
+After=network-online.target
 
-```bash
-bin/setup-live
+[Service]
+Type=simple
+WorkingDirectory=%h/Work/shopping-live
+Environment=RAILS_ENV=production
+Environment=PORT=3101
+Environment=SOLID_QUEUE_IN_PUMA=true
+Environment=DATABASE_PATH=%h/.local/share/shopping/production.sqlite3
+ExecStart=/usr/bin/mise exec -- bin/dev -b 127.0.0.1
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
 ```
 
-Ruby を mise で入れている前提で、mise が見つからなければ何も変更せずに止まる。
-
-sudo が必要な設定と Tailscale の管理コンソールでの設定は、最後に表示される手順に従って手で行う。
+本番モードの Puma は既定で `0.0.0.0` で待ち受けるため、`-b 127.0.0.1` で tailnet 経由だけに絞る。
+フォルダには `config/master.key` をコピーしておく。
 
 ### 更新する
 
-master にコミットした変更を普段使いに反映するには、開発用フォルダで次を実行する。
-DB のバックアップ、master への切り替え、gem のインストール、マイグレーション、アセットのビルド、
-サービスの再起動と起動確認（`/up`）までを行う（coffee-recipes の `bin/update-live` と同じ。品物は普段使いの画面で
-登録するデータなので、シードは投入しない）。
+master にコミットした変更を普段使いに反映するには、genkan の「管理」で買い物メモの「更新」を押す。
+DB のバックアップ、master への切り替え、gem のインストール、アセットのビルド、マイグレーション、
+サービスの再起動と起動確認（`/up`）までを行う。品物は普段使いの画面で登録するデータなので、シードは投入しない。
 
-```bash
-bin/update-live
-```
-
-状態とログは `systemctl --user status shopping`、`journalctl --user -u shopping -f` で確認する。
+状態とログは genkan か、`systemctl --user status shopping`、`journalctl --user -u shopping -f` で確認する。
 
 ### バックアップ
 
-`~/.local/share/shopping/backups/` に次の2種類が作られる。どちらもそのままコピーしてよい。
+`~/.local/share/shopping/backups/` に次の3種類が作られる。どちらもそのままコピーしてよい。
 `production.sqlite3` を動作中にコピーしてはいけない。
 
-- `YYYY-MM-DD.sqlite3`：毎日 4 時にアプリが作る。30 日分が残る。
-- `production-YYYYMMDD-HHMMSS.sqlite3`：`bin/update-live` が更新の前に作る。最新 10 件が残る。
+- `YYYY-MM-DD.sqlite3`：毎日、アプリ（4 時）と genkan（4 時 20 分）が同じ名前で作る。30 日分が残る。
+- `production-YYYYMMDD-HHMMSS.sqlite3`：genkan が更新の前に作る。最新 10 件が残る。
+- `manual-YYYYMMDD-HHMMSS.sqlite3`：genkan の「今すぐバックアップ」で作る。最新 10 件が残る。
 
 復元するときは、サービスを止めてからバックアップファイルを `production.sqlite3` に上書きし、
 `production.sqlite3-wal` と `production.sqlite3-shm` があれば削除して起動する。
 
-### 開発用の DB に取り込む
+### 普段使いのデータで開発する
 
-普段使いのデータを開発用の DB に取り込むには、開発サーバーを止めて開発用フォルダで次を実行する。
-本番の DB とバックアップの一覧から選ぶ。今の開発用の DB は `storage/` に退避される。
-
-```bash
-bin/pull-live
-```
+開発サーバーを止め、genkan の「データを開発用にコピー」で、今のデータかバックアップを選ぶ。
+今の開発用の DB は `storage/` に残る。
 
 ### アクセスの制御
 
-パスワード認証はない。tailnet に参加している端末だけが開ける（`bin/dev --tailscale` は tailnet 内だけに公開する
+パスワード認証はない。tailnet に参加している端末だけが開ける（genkan も `bin/dev --tailscale` も、tailnet 内だけに公開する
 `tailscale serve` を使い、Funnel は使わない）。tailnet にほかの人の端末を参加させる場合は、Tailscale の ACL で
 この PC へのアクセスを制限する。スマートフォンを紛失したときは、Tailscale の管理画面からその端末を外す。
 

@@ -28,7 +28,7 @@ class BackupJob < ApplicationJob
 
     # 当日分を含めて KEEP の日数分を残し、それより古いものを消す。
     # 日付の名前のファイル（このジョブが作ったもの）だけを消す。
-    # bin/update-live が作る production-*.sqlite3 には触れない。
+    # genkan が更新の前に作る production-*.sqlite3 には触れない。
     def prune(directory)
       cutoff = (Date.current - KEEP).iso8601
 

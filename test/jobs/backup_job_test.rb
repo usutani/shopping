@@ -29,7 +29,7 @@ class BackupJobTest < ActiveJob::TestCase
     assert recent.exist?
   end
 
-  test "keeps backups made by bin/update-live" do
+  test "keeps backups made before updates by genkan" do
     update_backup = @directory.join("production-20200101-120000.sqlite3").tap { FileUtils.touch _1 }
 
     BackupJob.perform_now(directory: @directory)
