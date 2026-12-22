@@ -1,0 +1,561 @@
+#!/usr/bin/env node
+// 買い物メモを隔離した環境で起動し、本物のブラウザー（Chromium）をユーザーと同じように操作する。
+// 依存パッケージなし（Node 22 以上の fetch / WebSocket を使う）。使い方は ../SKILL.md か `verify help`。
+import { spawn, spawnSync } from "node:child_process"
+import fs from "node:fs"
+import net from "node:net"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const ROOT = path.resolve(HERE, "../../../..")
+const RUNS = path.join(ROOT, "tmp/verify-shopping")
+const TIMEOUT = 5000
+const VIEWPORTS = {
+  desktop: { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false },
+  phone: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }
+}
+const HELP = `Usage: verify <command>
+
+  up [--empty]                     隔離した DB・ポート・ブラウザーで起動（--empty は品物なし）
+  doctor                           この環境を操作してよいかの確認（読み取りのみ）
+  down                             起動したものを止めて作業データを消す（証拠は残す）
+  goto PATH                        ページを開く（例: / /shopping）
+  viewport desktop|phone           画面を切り替える
+  click ROLE NAME [--within CSS] [--accept|--dismiss]
+                                   クリック。確認ダイアログには --accept / --dismiss で答える
+  fill NAME VALUE [--within CSS]   入力欄の中身を置き換える
+  press KEY                        キーを押す（Enter / Escape / Tab）
+  drag ITEM (--before ITEM | --after ITEM | --gap N)
+                                   取っ手をつかんで動かす。N は 0 から数えたグループ間の空き
+  expect ROLE NAME [--within CSS] [--pressed true|false] [--absent]
+  expect-url PATH                  どちらも最大 5 秒待ち、満たさなければ終了コード 1
+  snapshot [LABEL]                 アクセシビリティツリー（LABEL を付けると証拠に保存）
+  screenshot LABEL                 画面全体の PNG を証拠に保存
+  db [LABEL]                       DB の品物と状態（読み取り専用。LABEL を付けると証拠に保存）
+
+環境が複数動いているときは VERIFY_RUN=<run> で選ぶ。`
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const fail = (message) => { throw new Error(message) }
+
+async function until(what, fn, timeout = TIMEOUT) {
+  const deadline = Date.now() + timeout
+  let last
+  do {
+    try {
+      const value = await fn()
+      if (value) return value
+      last = null
+    } catch (error) { last = error }
+    await sleep(100)
+  } while (Date.now() < deadline)
+  fail(`timed out: ${what}${last ? ` (${last.message})` : ""}`)
+}
+
+// --- プロセスと環境 ---------------------------------------------------------
+
+// PID の使い回しで別のプロセスを止めないよう、開始時刻も合わせて覚える
+function startTime(pid) {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8")
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ")
+    return fields[0] === "Z" ? null : fields[19]
+  } catch { return null }
+}
+const isOurs = (proc) => Boolean(proc) && startTime(proc.pid) !== null && startTime(proc.pid) === proc.started
+
+function launch(command, args, { env, log }) {
+  const out = fs.openSync(log, "a")
+  const child = spawn(command, args, { cwd: ROOT, env, detached: true, stdio: ["ignore", out, out] })
+  child.on("error", (error) => fs.appendFileSync(log, `${error.message}\n`))
+  child.unref()
+  return { pid: child.pid, started: startTime(child.pid) }
+}
+
+async function stop(proc) {
+  if (!isOurs(proc)) return
+  const signal = (name) => {
+    try { process.kill(-proc.pid, name) } catch (error) { if (error.code !== "ESRCH") throw error }
+  }
+  signal("SIGTERM")
+  try {
+    await until("exit", () => !isOurs(proc), 8000)
+  } catch {
+    signal("SIGKILL")
+    await until(`pid ${proc.pid} to stop`, () => !isOurs(proc), 3000)
+  }
+}
+
+const dirs = (run) => ({ state: path.join(RUNS, run, "state"), evidence: path.join(RUNS, run, "evidence") })
+const stateFile = (run) => path.join(dirs(run).state, "run.json")
+const save = (state) => fs.writeFileSync(stateFile(state.run), JSON.stringify(state, null, 2))
+
+function current() {
+  let runs = fs.existsSync(RUNS) ? fs.readdirSync(RUNS).filter((run) => fs.existsSync(stateFile(run))) : []
+  if (process.env.VERIFY_RUN) runs = runs.filter((run) => run === process.env.VERIFY_RUN)
+  if (runs.length === 0) fail("no running environment; start one with `verify up`")
+  if (runs.length > 1) fail(`several environments; set VERIFY_RUN to one of: ${runs.join(", ")}`)
+  return JSON.parse(fs.readFileSync(stateFile(runs[0]), "utf8"))
+}
+
+function git(...args) { return spawnSync("git", args, { cwd: ROOT, encoding: "utf8" }).stdout.trim() }
+
+// 3100（開発）と 3101（普段使い）は決して使わない
+// 同時に up しても取り合わないよう、ポートごとの予約ファイルを作る（wx は既にあれば失敗する）
+const portFile = (port) => path.join(RUNS, `.port-${port}`)
+
+function reserve(port, run) {
+  try {
+    fs.writeFileSync(portFile(port), run, { flag: "wx" })
+    return true
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error
+    return false
+  }
+}
+
+function release(state) {
+  try {
+    if (fs.readFileSync(portFile(state.port), "utf8") === state.run) fs.rmSync(portFile(state.port))
+  } catch (error) { if (error.code !== "ENOENT") throw error }
+}
+
+async function freePort(run) {
+  const free = (port) => new Promise((resolve) => {
+    const server = net.createServer().once("error", () => resolve(false))
+    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)))
+  })
+  for (let port = 3110; port < 3200; port++) if (await free(port) && reserve(port, run)) return port
+  fail("no free port in 3110-3199")
+}
+
+function chromium() {
+  for (const name of [process.env.CHROMIUM, "chromium", "google-chrome-stable", "google-chrome"]) {
+    if (name && spawnSync(name, ["--version"]).status === 0) return name
+  }
+  fail("Chromium not found; set CHROMIUM to its path")
+}
+
+async function up({ empty }) {
+  const browser = chromium()
+  const run = `${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}-${process.pid}`
+  const { state: dir, evidence } = dirs(run)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.mkdirSync(evidence, { recursive: true })
+
+  const port = await freePort(run)
+  const database = path.join(dir, "verify.sqlite3")
+  const state = { run, port, database, viewport: "desktop", head: git("rev-parse", "HEAD") }
+  save(state)
+
+  // SCHEMA を複製に向け、db:prepare がリポジトリの db/schema.rb を書き換えないようにする
+  fs.copyFileSync(path.join(ROOT, "db/schema.rb"), path.join(dir, "schema.rb"))
+  const env = { ...process.env, RAILS_ENV: "development", PORT: String(port), DATABASE_URL: `sqlite3:${database}`, SCHEMA: path.join(dir, "schema.rb") }
+  for (const key of ["DATABASE_PATH", "RAILS_DEVELOPMENT_HOSTS", "SOLID_QUEUE_IN_PUMA", "PIDFILE"]) delete env[key]
+
+  try {
+    const rails = (...args) => {
+      const result = spawnSync("bin/rails", args, { cwd: ROOT, env, encoding: "utf8" })
+      if (result.status !== 0) fail(`bin/rails ${args[0]} failed:\n${result.stdout}${result.stderr}`)
+    }
+    rails("db:prepare")
+    if (!empty) rails("runner", path.join(HERE, "seed.rb"))
+
+    const serverLog = path.join(evidence, "server.log")
+    state.server = launch("bin/dev", ["-b", "127.0.0.1", "-P", path.join(dir, "server.pid")], { env, log: serverLog })
+    save(state)
+    await until(`server ready, see ${serverLog}`, async () => {
+      if (!isOurs(state.server)) return false
+      return (await fetch(`http://127.0.0.1:${port}/`)).ok
+    }, 30000)
+
+    const profile = path.join(dir, "chromium")
+    state.browser = launch(browser, [
+      "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run",
+      "--no-default-browser-check", "--disable-extensions", "--lang=ja",
+      // マウスのある PC として扱う（取っ手は pointer: fine のときだけ表示される）
+      "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+      "about:blank"
+    ], { env: process.env, log: path.join(dir, "chromium.log") })
+    save(state)
+    state.devtools = await until("browser ready", () => Number(fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]), 15000)
+    save(state)
+    await withPage(state, (page) => page.goto("/"))
+    await doctor(state)
+    console.log(`evidence: ${evidence}`)
+  } catch (error) {
+    await down(state)
+    throw error
+  }
+}
+
+async function doctor(state) {
+  const checks = []
+  const check = async (name, fn) => {
+    try { checks.push([true, name, await fn()]) } catch (error) { checks.push([false, name, error.message]) }
+  }
+  await check("server process", () => isOurs(state.server) ? `pid ${state.server.pid}` : fail("not running"))
+  await check("port owned by us", () => {
+    const { stdout } = spawnSync("ss", ["-ltnpH", `sport = :${state.port}`], { encoding: "utf8" })
+    return stdout.includes(`pid=${state.server.pid},`) ? `127.0.0.1:${state.port}` : fail(`port ${state.port} is not held by our server`)
+  })
+  await check("isolated database", () => {
+    const env = fs.readFileSync(`/proc/${state.server.pid}/environ`, "utf8").split("\0")
+    return env.includes(`DATABASE_URL=sqlite3:${state.database}`) && fs.existsSync(state.database) ? state.database : fail("server is not using the run's database")
+  })
+  await check("page renders", async () => {
+    const response = await fetch(`http://127.0.0.1:${state.port}/`)
+    return response.ok && (await response.text()).includes("買い物メモ") ? "GET / 200" : fail(`GET / ${response.status}`)
+  })
+  await check("browser", async () => {
+    if (!isOurs(state.browser)) fail("not running")
+    return (await (await fetch(`http://127.0.0.1:${state.devtools}/json/version`)).json()).Browser
+  })
+  await check("same commit as launch", () => git("rev-parse", "HEAD") === state.head ? state.head.slice(0, 7) : fail("HEAD moved since launch; run down and up"))
+  console.log(`run: ${state.run}`)
+  for (const [ok, name, detail] of checks) console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${detail}`)
+  if (checks.some(([ok]) => !ok)) fail("doctor: do not drive this environment")
+}
+
+async function down(state) {
+  await Promise.all([stop(state.browser), stop(state.server)])
+  const { state: dir, evidence } = dirs(state.run)
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  release(state)
+  console.log(`stopped ${state.run}\nevidence kept: ${evidence}`)
+}
+
+// --- ブラウザー（CDP） --------------------------------------------------------
+
+class Page {
+  #id = 0
+  #pending = new Map()
+  #listeners = new Map()
+  requests = new Set()
+  lastActivity = Date.now()
+  problems = []
+  dialogs = []
+
+  static async connect(state) {
+    if (!isOurs(state.browser)) fail("browser is not running; run doctor")
+    const targets = await (await fetch(`http://127.0.0.1:${state.devtools}/json/list`)).json()
+    const page = new Page()
+    page.state = state
+    page.origin = `http://127.0.0.1:${state.port}`
+    page.socket = new WebSocket(targets.find((target) => target.type === "page").webSocketDebuggerUrl)
+    page.socket.onmessage = ({ data }) => page.#receive(JSON.parse(data))
+    await new Promise((resolve, reject) => { page.socket.onopen = resolve; page.socket.onerror = () => reject(new Error("cannot connect to the browser")) })
+    await page.#setup()
+    return page
+  }
+
+  #receive({ id, method, params, result, error }) {
+    if (id) {
+      const { resolve, reject } = this.#pending.get(id)
+      this.#pending.delete(id)
+      error ? reject(new Error(error.message)) : resolve(result)
+    } else {
+      this.#listeners.get(method)?.(params)
+    }
+  }
+
+  send(method, params = {}) {
+    const id = ++this.#id
+    return new Promise((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject })
+      this.socket.send(JSON.stringify({ id, method, params }))
+    })
+  }
+  on(method, listener) { this.#listeners.set(method, listener) }
+
+  async #setup() {
+    const touch = () => { this.lastActivity = Date.now() }
+    const finished = ({ requestId }) => { this.requests.delete(requestId); touch() }
+    this.on("Network.requestWillBeSent", ({ requestId }) => { this.requests.add(requestId); touch() })
+    this.on("Network.loadingFinished", finished)
+    this.on("Network.loadingFailed", finished)
+    this.on("Network.responseReceived", ({ response }) => {
+      if (response.status >= 400) this.problems.push(`HTTP ${response.status} ${response.url}`)
+    })
+    this.on("Runtime.exceptionThrown", ({ exceptionDetails: e }) => this.problems.push(e.exception?.description ?? e.text))
+    this.on("Page.javascriptDialogOpening", ({ type, message }) => {
+      const accept = this.answer === true
+      this.dialogs.push(message)
+      console.log(`${type}: ${message} -> ${accept ? "accept" : "dismiss"}`)
+      if (this.answer === undefined) this.problems.push("unexpected dialog; pass --accept or --dismiss")
+      this.send("Page.handleJavaScriptDialog", { accept })
+    })
+    for (const domain of ["Page", "Runtime", "Network", "DOM", "Accessibility"]) await this.send(`${domain}.enable`)
+    this.problems = [] // enable は過去の例外も送ってくるので、このコマンドの分だけを見る
+    const viewport = VIEWPORTS[this.state.viewport]
+    await this.send("Emulation.setDeviceMetricsOverride", viewport)
+    await this.send("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile })
+    this.lastActivity = Date.now()
+  }
+
+  // 通信が 300ms 途切れるまで待つ
+  settle() {
+    this.lastActivity = Date.now()
+    return until("network idle", () => this.requests.size === 0 && Date.now() - this.lastActivity > 300, 10000)
+  }
+
+  async evaluate(expression) {
+    const { result, exceptionDetails } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })
+    if (exceptionDetails) fail(exceptionDetails.exception?.description ?? exceptionDetails.text)
+    return result.value
+  }
+
+  async goto(target) {
+    const { errorText } = await this.send("Page.navigate", { url: new URL(target, this.origin).href })
+    if (errorText) fail(errorText)
+    await this.settle()
+  }
+
+  async tree() {
+    const { nodes } = await this.send("Accessibility.getFullAXTree")
+    return nodes
+  }
+
+  async find(role, name, within) {
+    let nodes = (await this.tree()).filter((node) => !node.ignored && node.role?.value === role && node.name?.value === name)
+    if (within) {
+      const inside = []
+      for (const node of nodes) {
+        const { object } = await this.send("DOM.resolveNode", { backendNodeId: node.backendDOMNodeId })
+        const { result } = await this.send("Runtime.callFunctionOn", {
+          objectId: object.objectId, functionDeclaration: "function (css) { return Boolean(this.closest(css)) }",
+          arguments: [{ value: within }], returnByValue: true
+        })
+        if (result.value) inside.push(node)
+      }
+      nodes = inside
+    }
+    return nodes
+  }
+
+  one(role, name, within) {
+    return until(`exactly one ${role} "${name}"`, async () => {
+      const found = await this.find(role, name, within)
+      if (found.length > 1) fail(`${found.length} matches; narrow with --within`)
+      return found[0]
+    })
+  }
+
+  mouse(type, { x, y }, options = {}) {
+    return this.send("Input.dispatchMouseEvent", { type, x, y, button: "none", ...options })
+  }
+
+  async clickNode(node) {
+    const target = { backendNodeId: node.backendDOMNodeId }
+    await this.send("DOM.scrollIntoViewIfNeeded", target)
+    const [q] = (await this.send("DOM.getContentQuads", target)).quads
+    if (!q) fail("element is not visible")
+    const point = { x: (q[0] + q[4]) / 2, y: (q[1] + q[5]) / 2 }
+    if (VIEWPORTS[this.state.viewport].mobile) {
+      await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
+      await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    } else {
+      await this.mouse("mouseMoved", point)
+      await this.mouse("mousePressed", point, { button: "left", clickCount: 1 })
+      await this.mouse("mouseReleased", point, { button: "left", clickCount: 1 })
+    }
+    await this.settle()
+  }
+
+  async press(key) {
+    const keys = { Enter: [13, "\r"], Escape: [27], Tab: [9] }
+    const [code, text] = keys[key] ?? fail(`unsupported key: ${key}`)
+    const event = { key, code: key, windowsVirtualKeyCode: code }
+    await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", text, ...event })
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...event })
+    await this.settle()
+  }
+
+  // 要素の中の、上から ratio の位置。見えない要素ならエラー
+  point(finder, ratio = 0.5) {
+    return this.evaluate(`(() => {
+      const item = (name) => [...document.querySelectorAll(".item")].find((el) => el.querySelector(".item__name")?.textContent === name)
+      const el = ${finder}
+      if (!el) throw new Error("not found: " + ${JSON.stringify(finder)})
+      const { x, y, width, height } = el.getBoundingClientRect()
+      if (!width || !height) throw new Error("not visible: " + ${JSON.stringify(finder)})
+      return { x: x + width / 2, y: y + height * ${ratio} }
+    })()`)
+  }
+
+  async drag(name, { before, after, gap }) {
+    const item = (value) => `item(${JSON.stringify(value)})`
+    const target = gap !== undefined
+      ? () => this.point(`document.querySelectorAll(".item-list__gap")[${Number(gap)}]`)
+      : () => this.point(item(before ?? after), before ? 0.2 : 0.8)
+    const from = await this.point(`${item(name)}?.querySelector(".item__handle")`)
+    await target()
+
+    await this.send("Input.setInterceptDrags", { enabled: true })
+    let data
+    this.on("Input.dragIntercepted", (params) => { data = params.data })
+    await this.mouse("mouseMoved", from)
+    await this.mouse("mousePressed", from, { button: "left", clickCount: 1 })
+    await this.mouse("mouseMoved", { x: from.x + 4, y: from.y + 4 }, { button: "left", buttons: 1 })
+    await this.mouse("mouseMoved", { x: from.x + 8, y: from.y + 8 }, { button: "left", buttons: 1 })
+    await until("drag to start", () => data)
+    const dragEvent = (type, at) => this.send("Input.dispatchDragEvent", { type, ...at, data })
+    await dragEvent("dragEnter", from)
+    await sleep(200) // ドラッグ中は空きの見た目が変わるので、落ち着いてから位置を測る
+    const to = await target()
+    await dragEvent("dragOver", to)
+    await sleep(100)
+    await dragEvent("drop", to)
+    await this.mouse("mouseReleased", to, { button: "left", clickCount: 1 })
+    await this.send("Input.setInterceptDrags", { enabled: false })
+    await this.settle()
+  }
+
+  async snapshot() {
+    const nodes = await this.tree()
+    const byId = new Map(nodes.map((node) => [node.nodeId, node]))
+    const lines = [`url: ${await this.evaluate("location.pathname")}`, `viewport: ${this.state.viewport}`]
+    const skip = new Set(["none", "generic", "StaticText", "InlineTextBox", "ListMarker"])
+    const walk = (node, depth) => {
+      const role = node.role?.value
+      const name = node.name?.value ?? ""
+      const text = role === "StaticText" && byId.get(node.parentId)?.name?.value !== name && name.trim()
+      const show = !node.ignored && (!skip.has(role) || text)
+      if (show) {
+        const props = (node.properties ?? []).filter((p) => ["pressed", "focused", "required"].includes(p.name) && String(p.value.value) !== "undefined")
+          .filter((p) => p.name === "pressed" || p.value.value === true).map((p) => `${p.name}=${p.value.value}`)
+        if (node.value?.value) props.push(`value=${JSON.stringify(node.value.value)}`)
+        lines.push(`${"  ".repeat(depth)}- ${text ? "text" : role} ${JSON.stringify(name)}${props.length ? ` [${props.join(" ")}]` : ""}`)
+      }
+      for (const id of node.childIds ?? []) if (byId.has(id)) walk(byId.get(id), depth + (show ? 1 : 0))
+    }
+    walk(nodes[0], 0)
+    return lines.join("\n")
+  }
+
+  async screenshot() {
+    const { data } = await this.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true })
+    return Buffer.from(data, "base64")
+  }
+}
+
+async function withPage(state, fn) {
+  const page = await Page.connect(state)
+  try {
+    await fn(page)
+    if (page.problems.length) fail(`page problems:\n${page.problems.join("\n")}`)
+  } finally {
+    page.socket.close()
+  }
+}
+
+// --- 証拠 -------------------------------------------------------------------
+
+function keep(state, label, extension, content) {
+  if (!/^[\w-]+$/.test(label)) fail("LABEL: use letters, digits, - and _")
+  const file = path.join(dirs(state.run).evidence, `${label}.${extension}`)
+  if (fs.existsSync(file)) fail(`already exists, pick another label: ${file}`)
+  fs.writeFileSync(file, content)
+  console.log(`saved: ${file}`)
+}
+
+function log(state, argv, outcome) {
+  fs.appendFileSync(path.join(dirs(state.run).evidence, "commands.log"), `${new Date().toISOString()} ${argv.map((arg) => JSON.stringify(arg)).join(" ")} => ${outcome}\n`)
+}
+
+function db(state) {
+  const sql = `SELECT g.position AS "group", i.position, i.name,
+      CASE WHEN p.id IS NULL THEN 'unpicked' WHEN p.purchased_at IS NULL THEN 'picked' ELSE 'purchased' END AS state
+    FROM groups g LEFT JOIN items i ON i.group_id = g.id LEFT JOIN picks p ON p.item_id = i.id
+    ORDER BY g.position, g.id, i.position, i.id`
+  const { status, stdout, stderr } = spawnSync("sqlite3", ["-readonly", "-header", "-separator", " | ", state.database, sql], { encoding: "utf8" })
+  return status === 0 ? stdout || "(no groups)\n" : fail(stderr)
+}
+
+// --- コマンド ----------------------------------------------------------------
+
+async function main(argv) {
+  const { values: opts, positionals: [command, ...args] } = parseArgs({
+    args: argv, allowPositionals: true,
+    options: {
+      empty: { type: "boolean" }, accept: { type: "boolean" }, dismiss: { type: "boolean" }, absent: { type: "boolean" },
+      within: { type: "string" }, pressed: { type: "string" }, before: { type: "string" }, after: { type: "string" }, gap: { type: "string" }
+    }
+  })
+  const need = (count) => args.length === count || fail(`wrong arguments for ${command}; see verify help`)
+
+  if (!command || command === "help") return console.log(HELP)
+  if (command === "up") return up(opts)
+  const state = current()
+  if (command === "doctor") return doctor(state)
+  if (command === "down") return down(state)
+
+  const commands = {
+    goto: (page) => need(1) && page.goto(args[0]),
+    click: async (page) => {
+      need(2)
+      if (opts.accept || opts.dismiss) page.answer = Boolean(opts.accept)
+      await page.clickNode(await page.one(args[0], args[1], opts.within))
+      if (page.answer !== undefined && page.dialogs.length === 0) fail("no dialog appeared")
+    },
+    fill: async (page) => {
+      need(2)
+      const node = await page.one("textbox", args[0], opts.within)
+      await page.send("DOM.focus", { backendNodeId: node.backendDOMNodeId })
+      await page.evaluate("document.activeElement.select()")
+      if (args[1]) await page.send("Input.insertText", { text: args[1] })
+      else await page.evaluate("document.execCommand('delete')")
+    },
+    press: (page) => need(1) && page.press(args[0]),
+    drag: (page) => {
+      need(1)
+      if ([opts.before, opts.after, opts.gap].filter((value) => value !== undefined).length !== 1) fail("drag needs one of --before, --after, --gap")
+      return page.drag(args[0], opts)
+    },
+    expect: async (page) => {
+      need(2)
+      const [role, name] = args
+      if (opts.absent) return until(`${role} "${name}" to be absent`, async () => (await page.find(role, name, opts.within)).length === 0)
+      await until(`${role} "${name}"${opts.pressed ? ` pressed=${opts.pressed}` : ""}`, async () => {
+        const found = await page.find(role, name, opts.within)
+        return found.some((node) => !opts.pressed || String(node.properties?.find((p) => p.name === "pressed")?.value.value) === opts.pressed)
+      })
+    },
+    "expect-url": (page) => need(1) && until(`url ${args[0]}`, async () => await page.evaluate("location.pathname") === args[0]),
+    snapshot: async (page) => {
+      const text = await page.snapshot()
+      console.log(text)
+      if (args[0]) keep(state, args[0], "aria.txt", `${text}\n`)
+    },
+    screenshot: async (page) => need(1) && keep(state, args[0], "png", await page.screenshot())
+  }
+
+  try {
+    if (command === "db") {
+      const text = db(state)
+      console.log(text.trimEnd())
+      if (args[0]) keep(state, args[0], "db.txt", text)
+    } else if (command === "viewport") {
+      need(1)
+      if (!Object.hasOwn(VIEWPORTS, args[0])) fail("viewport: desktop or phone")
+      state.viewport = args[0]
+      save(state)
+      await withPage(state, (page) => page.goto("/"))
+    } else {
+      const action = Object.hasOwn(commands, command) ? commands[command] : fail(`unknown command: ${command}; see verify help`)
+      await withPage(state, action)
+    }
+    log(state, argv, "ok")
+    console.log(`ok: ${command}`)
+  } catch (error) {
+    log(state, argv, `FAIL ${error.message}`)
+    throw error
+  }
+}
+
+main(process.argv.slice(2)).catch((error) => {
+  console.error(`FAIL: ${error.message}`)
+  process.exitCode = 1
+})
