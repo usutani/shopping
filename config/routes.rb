@@ -11,6 +11,7 @@ Rails.application.routes.draw do
   resources :groups,  only: :create
   resource  :shopping, only: :show
   resource  :restart,  only: :create
+  resources :purchases, only: :index
 
   get "up" => "rails/health#show", as: :rails_health_check
   get "manifest" => "rails/pwa#manifest", as: :pwa_manifest

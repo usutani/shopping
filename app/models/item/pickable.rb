@@ -36,10 +36,11 @@ module Item::Pickable
   end
 
   def purchase!
-    pick!.update!(purchased_at: Time.current) unless purchased?
+    Purchase.create_or_find_by!(pick: pick!) { |purchase| purchase.item_name = name } unless purchased?
   end
 
   def unpurchase!
-    pick&.update!(purchased_at: nil)
+    pick&.purchase&.destroy!
+    association(:pick).reset
   end
 end

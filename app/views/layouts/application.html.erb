@@ -26,7 +26,7 @@
     <header class="site-header">
       <div class="site-header__inner">
         <nav class="mode-switch" aria-label="モード">
-          <% { "準備" => root_path, "買い物" => shopping_path }.each do |label, path| %>
+          <% { "準備" => root_path, "買い物" => shopping_path, "履歴" => purchases_path }.each do |label, path| %>
             <%= link_to label, path, class: [ "mode-switch__link", { "mode-switch__link--current": current_page?(path) } ],
                   aria: { current: current_page?(path) ? "page" : nil } %>
           <% end %>

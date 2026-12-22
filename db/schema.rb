@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_20_135018) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_090000) do
   create_table "groups", force: :cascade do |t|
     t.integer "position", default: 0, null: false
     t.datetime "created_at", null: false
@@ -28,12 +28,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_135018) do
 
   create_table "picks", force: :cascade do |t|
     t.integer "item_id", null: false
-    t.datetime "purchased_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["item_id"], name: "index_picks_on_item_id", unique: true
   end
 
+  create_table "purchases", force: :cascade do |t|
+    t.integer "pick_id"
+    t.string "item_name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["pick_id"], name: "index_purchases_on_pick_id", unique: true
+  end
+
   add_foreign_key "items", "groups"
   add_foreign_key "picks", "items"
+  add_foreign_key "purchases", "picks"
 end

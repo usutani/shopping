@@ -1,0 +1,21 @@
+<% content_for :title, "履歴 | 買い物メモ" %>
+
+<% @purchases_by_date.each do |date, purchases| %>
+  <section>
+    <h2 class="history__date"><%= l date, format: :long %></h2>
+    <ul class="item-list__group">
+      <% purchases.each do |purchase| %>
+        <li class="item history__purchase">
+          <span class="item__name"><%= purchase.item_name %></span>
+          <%= time_tag purchase.created_at, format: :short, class: "history__time" %>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+<% end %>
+
+<% if @purchases_by_date.none? %>
+  <div class="empty-state">
+    <p class="empty-state__description">買った品物がここに残ります。</p>
+  </div>
+<% end %>

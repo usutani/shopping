@@ -121,7 +121,64 @@ class ItemTest < ActiveSupport::TestCase
     assert item.reload.purchased?
 
     item.unpurchase!
+    assert_not item.purchased?
     assert_not item.reload.purchased?
     assert item.picked?
+  end
+
+  test "purchase is recorded with the item name" do
+    freeze_time
+
+    assert_difference -> { Purchase.count }, +1 do
+      items(:banana).purchase!
+    end
+
+    assert_equal [ "バナナ", Time.current ], Purchase.last.values_at(:item_name, :created_at)
+  end
+
+  test "purchasing twice records it once" do
+    assert_no_difference -> { Purchase.count } do
+      items(:milk).purchase!
+    end
+  end
+
+  test "purchase when another request has just purchased it" do
+    item = items(:apple)
+    assert_not item.purchased?
+
+    Item.find(item.id).purchase!
+
+    assert_no_difference -> { Purchase.count } do
+      item.purchase!
+    end
+    assert item.reload.purchased?
+  end
+
+  test "unpurchase removes it from the history" do
+    items(:milk).unpurchase!
+
+    assert_empty Purchase.all
+  end
+
+  test "unpick keeps the history and does not carry the check over" do
+    item = items(:milk)
+    item.unpick!
+
+    assert_equal [ "牛乳" ], Purchase.pluck(:item_name)
+
+    item.pick!
+    assert_not item.reload.purchased?
+  end
+
+  test "renaming keeps the name at the time of purchase" do
+    items(:milk).update!(name: "低脂肪牛乳")
+
+    assert_equal [ "牛乳" ], Purchase.pluck(:item_name)
+  end
+
+  test "destroying a purchased item keeps the history" do
+    items(:milk).destroy!
+
+    assert_equal [ "牛乳" ], Purchase.pluck(:item_name)
   end
 end
