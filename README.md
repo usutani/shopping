@@ -48,9 +48,9 @@ bin/dev --tailscale
 tailscale serve --https=43100 off
 ```
 
-## 普段使い用の環境（本番モード）
+## 運用環境（本番モード）
 
-開発中のコードやデータが普段使いに影響しないよう、普段使い用は開発用とは別のフォルダに置き、
+開発中のコードやデータが普段使いに影響しないよう、運用環境は開発環境とは別のフォルダに置き、
 本番モードで常駐させる。更新、tailnet への公開、バックアップは [genkan](https://github.com/usutani/genkan) で行う。
 
 - フォルダ: `~/Work/shopping-live`（`git worktree add --detach ~/Work/shopping-live master` で作る）
@@ -65,7 +65,7 @@ Ruby を mise で入れ、genkan を導入済みで、「スマートフォン�
 genkan への追加は、必ずサービスを作ったあとに行う。先に追加すると genkan の標準手順で用意され、
 DB の場所（`shopping-live/storage/`）とポート（7201〜）がこの README と変わってしまう。
 
-1. 開発用フォルダで worktree を作り、`config/master.key` をコピーする。
+1. 開発フォルダで worktree を作り、`config/master.key` をコピーする。
 
 ```bash
 git worktree add --detach ~/Work/shopping-live master
@@ -127,7 +127,7 @@ curl -f http://127.0.0.1:3101/up
 
 ### 更新する
 
-master にコミットした変更を普段使いに反映するには、genkan の「管理」で買い物メモの「更新」を押す。
+master にコミットした変更を運用環境に反映するには、genkan の「管理」で買い物メモの「更新」を押す。
 DB のバックアップ、master への切り替え、gem のインストール、アセットのビルド、マイグレーション、
 サービスの再起動と起動確認（`/up`）までを行う。品物は普段使いの画面で登録するデータなので、シードは投入しない。
 
@@ -145,10 +145,10 @@ DB のバックアップ、master への切り替え、gem のインストール
 復元するときは、サービスを止めてからバックアップファイルを `production.sqlite3` に上書きし、
 `production.sqlite3-wal` と `production.sqlite3-shm` があれば削除して起動する。
 
-### 普段使いのデータで開発する
+### 運用データで開発する
 
-開発サーバーを止め、genkan の「データを開発用にコピー」で、今のデータかバックアップを選ぶ。
-今の開発用の DB は `storage/` に残る。
+開発サーバーを止め、genkan の「運用データを開発環境にコピー」で、今のデータかバックアップを選ぶ。
+今の開発 DB は `storage/` に残る。
 
 ### アクセスの制御
 

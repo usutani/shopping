@@ -102,7 +102,7 @@ function current() {
 
 function git(...args) { return spawnSync("git", args, { cwd: ROOT, encoding: "utf8" }).stdout.trim() }
 
-// 3100（開発）と 3101（普段使い）は決して使わない
+// 3100（開発）と 3101（運用）は決して使わない
 // 同時に up しても取り合わないよう、ポートごとの予約ファイルを作る（wx は既にあれば失敗する）
 const portFile = (port) => path.join(RUNS, `.port-${port}`)
 
