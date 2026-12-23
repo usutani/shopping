@@ -59,7 +59,32 @@ tailscale serve --https=43100 off
 - サービス: systemd のユーザーサービス `shopping`（ログイン時に起動）
 - URL: `https://<マシン名>.<tailnet>.ts.net:43101/`（ポート 3101 を genkan が公開）
 
-サービスのファイル `~/.config/systemd/user/shopping.service`：
+### 初回の準備
+
+Ruby を mise で入れ、genkan を導入済みで、「スマートフォンからの参照（Tailscale）」の初回の設定が済んでいる前提。
+genkan への追加は、必ずサービスを作ったあとに行う。先に追加すると genkan の標準手順で用意され、
+DB の場所（`shopping-live/storage/`）とポート（7201〜）がこの README と変わってしまう。
+
+1. 開発用フォルダで worktree を作り、`config/master.key` をコピーする。
+
+```bash
+git worktree add --detach ~/Work/shopping-live master
+cp -p config/master.key ~/Work/shopping-live/config/
+```
+
+2. gem のインストール、アセットのビルド、DB の用意を本番モードで行う。
+
+```bash
+cd ~/Work/shopping-live
+export RAILS_ENV=production DATABASE_PATH=~/.local/share/shopping/production.sqlite3
+mkdir -p ~/.local/share/shopping ~/.config/systemd/user
+bundle install
+bin/rails assets:precompile
+bin/rails db:prepare
+unset RAILS_ENV DATABASE_PATH
+```
+
+3. サービスのファイル `~/.config/systemd/user/shopping.service` を次の内容で作る。
 
 ```ini
 [Unit]
@@ -84,7 +109,21 @@ WantedBy=default.target
 ```
 
 本番モードの Puma は既定で `0.0.0.0` で待ち受けるため、`-b 127.0.0.1` で tailnet 経由だけに絞る。
-フォルダには `config/master.key` をコピーしておく。
+
+4. サービスを有効にして起動し、応答を確かめる（起動直後は数秒待つ）。
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now shopping
+curl -f http://127.0.0.1:3101/up
+```
+
+5. genkan の「管理」→「追加」で買い物メモを追加する。今のサービスがそのまま載る。
+6. 買い物メモの「設定」で「genkan で公開する」を押し、スマートフォンから上の URL を開いて確かめる。
+   このサービスは自分では公開しないので、押すまで tailnet からは開けない。
+
+以前の `bin/setup-live` で作ったサービス（`ExecStart` に `--tailscale` がある）から移るときは、5 と 6 の「genkan で公開する」を
+済ませてから、`ExecStart` の `--tailscale` を外し、`systemctl --user daemon-reload` と `systemctl --user restart shopping` を実行する。
 
 ### 更新する
 
