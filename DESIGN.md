@@ -141,7 +141,7 @@ resources :purchases, only: :index                   # 履歴
 
 ### バックアップ
 - 本番の SQLite は WAL モードで動くため、動作中に本番 DB（`production.sqlite3`）をそのままコピーしない（直近の変更が抜けたり、壊れたファイルになったりする）。
-- バックアップは genkan が作り、アプリには持たない。保存先は DB と同じフォルダの `backups/`（普段使いでは `~/.local/share/shopping/backups/`）。
+- バックアップは genkan が作る。アプリには、作る処理を持たない。保存先は DB と同じフォルダの `backups/`（普段使いでは `~/.local/share/shopping/backups/`）。
   - 毎日1回、`YYYY-MM-DD.sqlite3` を作り、30日分を残す。
   - 更新の前に `production-YYYYMMDD-HHMMSS.sqlite3` を作り、最新10件を残す。
   - どちらも `VACUUM INTO` で作った完成済みのコピーなので、好きな場所（外付けディスク、別のマシンなど）へそのままコピーしてよい。
