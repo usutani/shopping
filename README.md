@@ -138,7 +138,7 @@ DB のバックアップ、master への切り替え、gem のインストール
 `~/.local/share/shopping/backups/` に次の3種類が作られる。どれもそのままコピーしてよい。
 `production.sqlite3` を動作中にコピーしてはいけない。
 
-- `YYYY-MM-DD.sqlite3`：毎日、アプリ（4 時）と genkan（4 時 20 分）が同じ名前で作る。30 日分が残る。
+- `YYYY-MM-DD.sqlite3`：毎日、アプリ（4 時）と genkan（12 時）が同じ名前で作る。30 日分が残る。
 - `production-YYYYMMDD-HHMMSS.sqlite3`：genkan が更新の前に作る。最新 10 件が残る。
 - `manual-YYYYMMDD-HHMMSS.sqlite3`：genkan の「今すぐバックアップ」で作る。最新 10 件が残る。
 
