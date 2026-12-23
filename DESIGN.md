@@ -122,7 +122,7 @@ resources :purchases, only: :index                   # 履歴
 - 家の Linux PC で、本番モード（`RAILS_ENV=production`）の Rails（Puma）を動かす。Docker は使わない。
 - 普段使い用は開発用とは別のフォルダ（`~/Work/shopping-live`、git worktree）に置く。
 - 本番 DB は worktree の外（`~/.local/share/shopping/production.sqlite3`）に置き、`DATABASE_PATH` で指定する。worktree を作り直しても残る（coffee-recipes と同じ）。
-- 更新、公開、開発用へのデータのコピーは [genkan](https://github.com/usutani/genkan) で行う（coffee-recipes と同じ）。更新は、DB のバックアップ → master への切り替え → gem・アセット・マイグレーション → サービスの再起動 → `/up` で起動確認。シードは投入しない（品物は普段使いの画面で登録するデータのため）。
+- 更新、公開、バックアップ、開発用へのデータのコピーは [genkan](https://github.com/usutani/genkan) で行う（coffee-recipes と同じ）。更新は、DB のバックアップ → master への切り替え → gem・アセット・マイグレーション → サービスの再起動 → `/up` で起動確認。シードは投入しない（品物は普段使いの画面で登録するデータのため）。
 - systemd のユーザーサービスとして登録し、`bin/dev -b 127.0.0.1`（`PORT=3101`）で起動する。
 - Solid Queue は Puma の中で動かす（`SOLID_QUEUE_IN_PUMA=true`）。
 - `tailscale serve` で HTTPS にし、Tailscale につながった端末（PC・スマートフォン）からだけ開けるようにする。インターネットには公開しない。
@@ -141,11 +141,10 @@ resources :purchases, only: :index                   # 履歴
 
 ### バックアップ
 - 本番の SQLite は WAL モードで動くため、動作中に本番 DB（`production.sqlite3`）をそのままコピーしない（直近の変更が抜けたり、壊れたファイルになったりする）。
-- アプリが毎日自動でバックアップを作る。
-  - Solid Queue の定期実行（`config/recurring.yml`）で毎日1回、`BackupJob` が `VACUUM INTO` を実行し、DB と同じフォルダの `backups/YYYY-MM-DD.sqlite3` を作る（普段使いでは `~/.local/share/shopping/backups/`）。
-  - 30日分を残し、古いものは削除する（日付の名前のファイルだけを対象にする）。
-  - 作られたファイルは完成済みのコピーなので、好きな場所（外付けディスク、別のマシンなど）へそのままコピーしてよい。
-- genkan も、毎日のバックアップを同じ名前で作り、更新の前に `sqlite3` の `VACUUM INTO` で `backups/production-YYYYMMDD-HHMMSS.sqlite3` を作り、最新10件を残す。
+- バックアップは genkan が作り、アプリには持たない。保存先は DB と同じフォルダの `backups/`（普段使いでは `~/.local/share/shopping/backups/`）。
+  - 毎日1回、`YYYY-MM-DD.sqlite3` を作り、30日分を残す。
+  - 更新の前に `production-YYYYMMDD-HHMMSS.sqlite3` を作り、最新10件を残す。
+  - どちらも `VACUUM INTO` で作った完成済みのコピーなので、好きな場所（外付けディスク、別のマシンなど）へそのままコピーしてよい。
 - 対象は本体のデータベース（`production.sqlite3`）のみ。cache / queue / cable のデータベースは消えても困らないので対象外。
 - 復元：アプリを止め、バックアップファイルを本番 DB（`production.sqlite3`）に上書きコピーし、`-wal` と `-shm` があれば削除して起動する。
 
