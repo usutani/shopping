@@ -16,7 +16,7 @@ $V help
 
 必要なもの：`bundle check` が通ること、Node 22 以上、Chromium（別の場所なら `CHROMIUM=<パス>`）、`sqlite3`、Linux（`/proc` と `ss` を使う）。gem や npm パッケージの追加は要らない。
 
-**触ってはいけないもの：** 3101 は利用者が毎日使っている本番、3100 は利用者の開発サーバー。どちらも操作しない。`storage/development.sqlite3` と `~/.local/share/shopping/` も使わない。`scripts/verify` は専用の DB とポートしか使わないので、必ずこれを通す。
+**触ってはいけないもの：** 3101 は利用者が毎日使っている運用環境、3100 は利用者の開発サーバー。どちらも操作しない。`storage/development.sqlite3` と `~/.local/share/shopping/` も使わない。`scripts/verify` は専用の DB とポートしか使わないので、必ずこれを通す。
 
 ## Launch
 
@@ -95,7 +95,7 @@ $V viewport phone
 $V down
 ```
 
-`up` が記録した pid のサーバーとブラウザーだけを止め、DB とブラウザーのプロファイルを消す。証拠は残る。失敗したときも必ず実行する。`pkill ruby` や `pkill chromium` は、本番と利用者のブラウザーを巻き込むので使わない。
+`up` が記録した pid のサーバーとブラウザーだけを止め、DB とブラウザーのプロファイルを消す。証拠は残る。失敗したときも必ず実行する。`pkill ruby` や `pkill chromium` は、運用環境と利用者のブラウザーを巻き込むので使わない。
 
 `log/development.log` には検証のリクエストも書き込まれる（通常の開発サーバーと共用）。
 

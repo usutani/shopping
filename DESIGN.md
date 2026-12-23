@@ -78,7 +78,7 @@ Purchase (pick_id [unique, null 可], item_name)  # 購入済み／履歴（crea
 
 パスワード認証は持たない（coffee-recipes と同じ）。アクセスの制御は Tailscale の tailnet に任せる。
 
-- 普段使い用の Puma は `127.0.0.1` で待ち受け、外からは `tailscale serve`（tailnet 内だけに公開）を通してしか届かない。Funnel（インターネットへの公開）は使わない。
+- 運用環境の Puma は `127.0.0.1` で待ち受け、外からは `tailscale serve`（tailnet 内だけに公開）を通してしか届かない。Funnel（インターネットへの公開）は使わない。
 - 扱うデータは買い物リストだけで、見られたり書き換えられたりしても被害は小さい。
 - 前提：tailnet に参加しているのは自分の端末だけ。ほかの人の端末を参加させる場合は、Tailscale の ACL でこの PC へのアクセスを制限するか、認証を入れ直す。
 - スマートフォンを紛失した場合は、Tailscale の管理画面からその端末を外す。
@@ -120,9 +120,9 @@ resources :purchases, only: :index                   # 履歴
 
 ### 構成
 - 家の Linux PC で、本番モード（`RAILS_ENV=production`）の Rails（Puma）を動かす。Docker は使わない。
-- 普段使い用は開発用とは別のフォルダ（`~/Work/shopping-live`、git worktree）に置く。
-- 本番 DB は worktree の外（`~/.local/share/shopping/production.sqlite3`）に置き、`DATABASE_PATH` で指定する。worktree を作り直しても残る（coffee-recipes と同じ）。
-- 更新、公開、バックアップ、開発用へのデータのコピーは [genkan](https://github.com/usutani/genkan) で行う（coffee-recipes と同じ）。更新は、DB のバックアップ → master への切り替え → gem・アセット・マイグレーション → サービスの再起動 → `/up` で起動確認。シードは投入しない（品物は普段使いの画面で登録するデータのため）。
+- 運用環境は開発環境とは別のフォルダ（`~/Work/shopping-live`、git worktree）に置く。
+- 運用 DB は worktree の外（`~/.local/share/shopping/production.sqlite3`）に置き、`DATABASE_PATH` で指定する。worktree を作り直しても残る（coffee-recipes と同じ）。
+- 更新、公開、バックアップ、開発環境へのデータのコピーは [genkan](https://github.com/usutani/genkan) で行う（coffee-recipes と同じ）。更新は、DB のバックアップ → master への切り替え → gem・アセット・マイグレーション → サービスの再起動 → `/up` で起動確認。シードは投入しない（品物は普段使いの画面で登録するデータのため）。
 - systemd のユーザーサービスとして登録し、`bin/dev -b 127.0.0.1`（`PORT=3101`）で起動する。
 - Solid Queue は Puma の中で動かす（`SOLID_QUEUE_IN_PUMA=true`）。
 - `tailscale serve` で HTTPS にし、Tailscale につながった端末（PC・スマートフォン）からだけ開けるようにする。インターネットには公開しない。
@@ -134,19 +134,19 @@ resources :purchases, only: :index                   # 履歴
 
 ### 秘密情報
 - coffee-recipes と同じく Rails の credentials を使う。
-  - 本番の `secret_key_base` は `config/credentials.yml.enc` に入れる（Git にコミットする）。
-  - 復号の鍵 `config/master.key` は Git に入れない。利用者が自分の PC で `bin/rails credentials:edit` を実行して作り、普段使い用のフォルダへ手でコピーする。
+  - 本番モードの `secret_key_base` は `config/credentials.yml.enc` に入れる（Git にコミットする）。
+  - 復号の鍵 `config/master.key` は Git に入れない。利用者が自分の PC で `bin/rails credentials:edit` を実行して作り、運用フォルダへ手でコピーする。
   - 鍵をなくした場合は credentials を作り直す。品物のデータは消えない。
 - 開発・テストでは master.key は不要。Rails が `tmp/local_secret.txt` を自動生成して使うので、`git clone` して `bin/setup` するだけで動く。
 
 ### バックアップ
-- 本番の SQLite は WAL モードで動くため、動作中に本番 DB（`production.sqlite3`）をそのままコピーしない（直近の変更が抜けたり、壊れたファイルになったりする）。
-- バックアップは genkan が作る。アプリには、作る処理を持たない。保存先は DB と同じフォルダの `backups/`（普段使いでは `~/.local/share/shopping/backups/`）。
+- 運用環境の SQLite は WAL モードで動くため、動作中に運用 DB（`production.sqlite3`）をそのままコピーしない（直近の変更が抜けたり、壊れたファイルになったりする）。
+- バックアップは genkan が作る。アプリには、作る処理を持たない。保存先は DB と同じフォルダの `backups/`（運用環境では `~/.local/share/shopping/backups/`）。
   - 毎日1回、`YYYY-MM-DD.sqlite3` を作り、30日分を残す。
   - 更新の前に `production-YYYYMMDD-HHMMSS.sqlite3` を作り、最新10件を残す。
   - どちらも `VACUUM INTO` で作った完成済みのコピーなので、好きな場所（外付けディスク、別のマシンなど）へそのままコピーしてよい。
 - 対象は本体のデータベース（`production.sqlite3`）のみ。cache / queue / cable のデータベースは消えても困らないので対象外。
-- 復元：アプリを止め、バックアップファイルを本番 DB（`production.sqlite3`）に上書きコピーし、`-wal` と `-shm` があれば削除して起動する。
+- 復元：アプリを止め、バックアップファイルを運用 DB（`production.sqlite3`）に上書きコピーし、`-wal` と `-shm` があれば削除して起動する。
 
 ## 9. ローカル開発とスマートフォンでの確認
 
@@ -155,7 +155,7 @@ resources :purchases, only: :index                   # 履歴
   - `tailscale serve --bg --https=4<PORT> localhost:<PORT>` で tailnet 内に HTTPS で公開し、`https://<マシン名>.<tailnet>.ts.net:43100/` を表示する。
   - 自分のホスト名を `RAILS_DEVELOPMENT_HOSTS` に入れて Rails を起動するので、`development.rb` にホストの設定は書かない。
   - サーバーを止めると公開設定を解除する。
-- ポートの割り当て：開発 3100 → 43100、普段使い 3101 → 43101。
+- ポートの割り当て：開発 3100 → 43100、運用 3101 → 43101。
 
 ## 10. 実装の順番
 
