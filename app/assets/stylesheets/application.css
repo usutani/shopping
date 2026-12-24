@@ -210,7 +210,11 @@ input {
   font-weight: 600;
 }
 
+/* スクロール位置を保ったまま表示し直しても見えるよう、.site-header のすぐ下に固定する */
 .flash--alert {
+  position: sticky;
+  top: calc(max(0.6rem, env(safe-area-inset-top)) + 3.85rem);
+  z-index: 5;
   border-color: var(--color-danger);
   background: var(--color-danger-soft);
   color: var(--color-danger);
