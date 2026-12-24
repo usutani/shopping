@@ -9,7 +9,11 @@ Rails.application.routes.draw do
     end
   end
   resources :groups,  only: :create
-  resource  :shopping, only: :show
+  resource  :shopping, only: :show do
+    scope module: :shoppings do
+      resource :purchase, only: :create
+    end
+  end
   resource  :restart,  only: :create
   resources :purchases, only: :index
 
