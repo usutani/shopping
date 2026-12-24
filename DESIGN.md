@@ -39,8 +39,8 @@
 - タップすると購入済みのチェックが付く／外れる。購入済みにはチェック印と取り消し線を付ける。
 - チェックを付けると履歴に残り、外すと履歴からも消える（押し間違いの取り消し）。
 
-### 新しい買い物を始める
-- ボタンで手動で始める。
+### 買い物を終える
+- ボタンで手動で終える。
 - すべての `Purchase` を `Pick` から切り離して準備モードに戻る。購入済みのチェックは外れ、履歴は残る。
 - 選択は前回のまま引き継ぐ。表示された前回の選択をオン・オフして今回分を決める。
 
@@ -100,7 +100,7 @@ resources :items, only: %i[ create edit update destroy ] do
 end
 resources :groups,  only: :create                    # 空いた場所へのドロップで新しいグループを作り、品物を移す
 resource  :shopping, only: :show                     # 買い物モード
-resource  :restart,  only: :create                   # 新しい買い物を始める
+resource  :restart,  only: :create                   # 買い物を終える
 resources :purchases, only: :index                   # 履歴
 ```
 
@@ -162,7 +162,7 @@ resources :purchases, only: :index                   # 履歴
 1. `rails new`（`--skip-docker --skip-kamal --skip-thruster --skip-jbuilder --skip-action-mailer --skip-action-mailbox --skip-action-text --skip-active-storage`）で雛形を作る（credentials は後で利用者が自分の PC で作る）
 2. ~~最初の起動時のパスワード設定とログイン、`password:reset` タスク~~（後に外した。5章を参照）
 3. 品物の追加・編集・削除（Turbo Frame でその場で編集）
-4. 選択と購入済み、準備モード／買い物モード、「新しい買い物を始める」
+4. 選択と購入済み、準備モード／買い物モード、「買い物を終える」
 5. PC での並べ替えとグループ分け（ドラッグ＆ドロップ）
 6. 画面の仕上げ（スマートフォンと PC の両対応、ダークモード、PWA）
 7. 運用の準備（systemd のユニットファイルの例、バックアップ）
