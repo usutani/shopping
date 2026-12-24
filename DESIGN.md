@@ -38,7 +38,6 @@
 - 選んだ品物だけを表示する。未選択の品物は表示しない。
 - タップすると購入済みのチェックが付く／外れる。購入済みにはチェック印と取り消し線を付ける。
 - チェックを付けると履歴に残り、外すと履歴からも消える（押し間違いの取り消し）。
-- 「すべてチェックする」ボタンで、まだチェックしていない品物をまとめて購入済みにできる。まとめて取り消す操作はないので、押すと確認する。チェックしていない品物がなければボタンは表示しない。
 
 ### 新しい買い物を始める
 - ボタンで手動で始める。
@@ -73,7 +72,6 @@ Purchase (pick_id [unique, null 可], item_name)  # 購入済み／履歴（crea
   - `item.pick!` / `item.unpick!` / `item.picked?`（`item.pick` は関連の読み出しに使うため、操作は `!` 付きにする）
   - `item.purchase!` / `item.unpurchase!` / `item.purchased?`
   - `Pick.restart_all`：すべての `Purchase` の `pick_id` を空にする
-  - `Pick.purchase_all`：`Purchase` のない `Pick` の品物をすべて `purchase!` する
 - 並び順は concern（`Positioned` など）にまとめる。
 
 ## 5. 認証
@@ -101,11 +99,7 @@ resources :items, only: %i[ create edit update destroy ] do
   end
 end
 resources :groups,  only: :create                    # 空いた場所へのドロップで新しいグループを作り、品物を移す
-resource  :shopping, only: :show do                  # 買い物モード
-  scope module: :shoppings do
-    resource :purchase, only: :create                # すべてチェックする
-  end
-end
+resource  :shopping, only: :show                     # 買い物モード
 resource  :restart,  only: :create                   # 新しい買い物を始める
 resources :purchases, only: :index                   # 履歴
 ```
