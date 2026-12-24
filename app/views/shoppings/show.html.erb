@@ -26,10 +26,5 @@
   </div>
 <% end %>
 
-<% unless groups.flatten.all?(&:purchased?) %>
-  <%= button_to "すべてチェックする", shopping_purchase_path, class: "button button--secondary button--block",
-        data: { turbo_confirm: "まだチェックしていない品物を、すべて買ったことにします。よろしいですか？" } %>
-<% end %>
-
 <%= button_to "新しい買い物を始める", restart_path, class: "button button--secondary button--block", form_class: "restart",
       data: { turbo_confirm: "買ったチェックをすべて外して、準備に戻ります。よろしいですか？" } %>
