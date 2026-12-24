@@ -31,6 +31,6 @@ H1 と 1 段落の説明のあと、`Sub-features`、`How to get to it (user POV
 - [品物の追加・編集・削除](./items.md)
 - [今回買う品物を選ぶ](./pick.md)
 - [買い物モードでチェックする](./shopping.md)
-- [新しい買い物を始める](./restart.md)
+- [買い物を終える](./restart.md)
 - [買い物の履歴を見る](./history.md)
 - [並べ替えとグループ分け](./reorder.md)
