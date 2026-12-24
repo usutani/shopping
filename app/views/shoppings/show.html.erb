@@ -27,4 +27,4 @@
 <% end %>
 
 <%= button_to "買い物を終える", restart_path, class: "button button--secondary button--block", form_class: "restart",
-      data: { turbo_confirm: "買い物を終えて、準備に戻ります。チェックはすべて外れますが、買った品物は履歴に残ります。よろしいですか？" } %>
+      data: { turbo_confirm: ("買い物を終えて、準備に戻ります。チェックはすべて外れますが、買った品物は履歴に残ります。よろしいですか？" if groups.flatten.any?(&:purchased?)) } %>
