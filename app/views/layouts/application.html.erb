@@ -22,7 +22,14 @@
     <%= javascript_importmap_tags %>
   </head>
 
-  <body>
+  <%= tag.body data: {
+        controller: "connection refresh",
+        action: %w[
+          turbo:fetch-request-error->connection#failed turbo:before-fetch-response->connection#clear
+          visibilitychange@document->refresh#refresh online@window->refresh#refresh
+          turbo:submit-start->refresh#cancel turbo:visit@document->refresh#cancel dragstart->refresh#cancel
+        ].join(" ")
+      } do %>
     <header class="site-header">
       <div class="site-header__inner">
         <nav class="mode-switch" aria-label="モード">
@@ -35,7 +42,7 @@
     </header>
 
     <main class="main">
-      <div class="container">
+      <div class="container" data-connection-target="messages">
         <% if flash[:alert] %>
           <p class="flash flash--alert" role="alert"><%= flash[:alert] %></p>
         <% end %>
@@ -43,5 +50,5 @@
         <%= yield %>
       </div>
     </main>
-  </body>
+  <% end %>
 </html>

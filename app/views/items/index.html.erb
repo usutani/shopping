@@ -16,7 +16,7 @@
   </div>
 <% end %>
 
-<%= form_with model: @item, class: "new-item", data: { controller: "draft", action: "turbo:submit-start->draft#release" } do |form| %>
+<%= form_with model: @item, class: "new-item", data: { controller: "draft", action: "turbo:submit-start->draft#release turbo:submit-end->draft#restore" } do |form| %>
   <%= form.text_field :name, required: true, placeholder: "品物を追加", autocomplete: "off", aria: { label: "品物の名前" }, class: "form-input",
         data: { draft_target: "input", action: "input->draft#protect" } %>
   <%= form.submit "追加", class: "button button--primary" %>
