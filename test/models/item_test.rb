@@ -21,6 +21,11 @@ class ItemTest < ActiveSupport::TestCase
     assert_not Item.new(name: "  ").valid?
   end
 
+  test "full-width spaces around the name are stripped" do
+    assert_equal "木綿　豆腐", Item.new(name: "　 木綿　豆腐　").name
+    assert_not Item.new(name: "　").valid?
+  end
+
   test "move within a group" do
     items(:banana).move_to groups(:fruits), 0
 
