@@ -35,7 +35,8 @@ export default class extends Controller {
     this.request = null
   }
 
+  // 送信中、画面の移動中、編集欄の読み込み中、ドラッグ中
   get #operating() {
-    return document.querySelector("form[aria-busy=true], .item-list--dragging") !== null
+    return document.querySelector("form[aria-busy=true], html[aria-busy=true], turbo-frame[aria-busy=true], .item-list--dragging") !== null
   }
 }

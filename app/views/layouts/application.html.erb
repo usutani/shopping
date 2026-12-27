@@ -27,7 +27,7 @@
         action: %w[
           turbo:fetch-request-error->connection#failed turbo:before-fetch-response->connection#clear
           visibilitychange@document->refresh#refresh online@window->refresh#refresh
-          turbo:submit-start->refresh#cancel turbo:visit@document->refresh#cancel dragstart->refresh#cancel
+          turbo:submit-start->refresh#cancel turbo:click->refresh#cancel turbo:visit@document->refresh#cancel dragstart->refresh#cancel
         ].join(" ")
       } do %>
     <header class="site-header">
