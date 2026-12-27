@@ -29,6 +29,15 @@ export default class extends Controller {
     }
   }
 
+  // 別の端末で削除された品物の編集欄を開こうとしたとき。Turbo は行に「Content missing」と出すので、代わりに表示を最新にする。
+  // 500 などのサーバーのエラーは、隠さないように Turbo に任せる
+  missing(event) {
+    if (event.detail.response.status !== 404) return
+
+    event.preventDefault()
+    this.refresh()
+  }
+
   // 操作や画面の移動が始まったら、その前に取得した古い内容で上書きしないようにやめる
   cancel() {
     this.request?.abort()
