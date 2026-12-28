@@ -7,6 +7,9 @@ import { Turbo } from "@hotwired/turbo-rails"
 export default class extends Controller {
   static targets = [ "item", "group", "gap" ]
 
+  // 保存したあと、まだ表示を最新にできていない並べ替え
+  unrefreshed = []
+
   disconnect() {
     this.release()
   }
@@ -30,7 +33,10 @@ export default class extends Controller {
 
   // ページの更新が終わったとき（turbo:load）
   ready() {
+    // 保存より前に作られたページが遅れて届くと、落とす前の並びに戻るので、もう一度合わせる
+    this.unrefreshed.forEach((saved) => this.#showSaved(saved))
     if (this.origin) this.#rememberOrigin(this.origin.item)
+    if (this.unrefreshed.length) this.#finish()
   }
 
   start(event) {
@@ -97,15 +103,16 @@ export default class extends Controller {
     event.preventDefault()
     this.dropped = true
     this.busy = true
-    const { dragged: item, activeGap: gap } = this
+    const destination = this.#destination
 
     try {
-      const response = await this.#save(item, gap)
+      const response = await this.#save(destination)
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
 
       // このあとの更新は取りやめになることがあるので、次のドロップがずれないように、ここで一覧を保存した内容に合わせる
-      if (gap) this.#addGroup((await response.json()).id, item, gap)
-      this.#removeEmptyGroups()
+      if (!destination.groupId) destination.groupId = (await response.json()).id
+      this.unrefreshed.push(destination)
+      this.#showSaved(destination)
     } catch (error) {
       console.error(error)
       this.#putBack()
@@ -116,21 +123,44 @@ export default class extends Controller {
     }
   }
 
-  #save(item, gap) {
-    if (gap) {
-      return this.#request("POST", "/groups", { item_id: item.dataset.itemId, position: this.gapTargets.indexOf(gap) })
+  // グループの間に落としたときは、新しいグループの id が保存するまで決まらない
+  get #destination() {
+    const { itemId, positionUrl } = this.dragged.dataset
+    if (this.activeGap) return { itemId, gap: this.gapTargets.indexOf(this.activeGap), position: 0 }
+
+    const group = this.dragged.closest(".item-list__group")
+    return { itemId, positionUrl, groupId: group.dataset.groupId, position: Array.from(group.children).indexOf(this.dragged) }
+  }
+
+  #save({ itemId, positionUrl, gap, groupId, position }) {
+    if (groupId) {
+      return this.#request("PATCH", positionUrl, { group_id: groupId, position })
     } else {
-      const group = item.closest(".item-list__group")
-      const position = Array.from(group.children).indexOf(item)
-      return this.#request("PATCH", item.dataset.positionUrl, { group_id: group.dataset.groupId, position })
+      return this.#request("POST", "/groups", { item_id: itemId, position: gap })
     }
   }
 
-  #addGroup(id, item, gap) {
+  // 保存を待つ間に表示が更新されて、一覧が落とす前の並びに戻っていたり、保存した内容にもうなっていたりする。
+  // そのため落としたときの要素には頼らず、サーバーと同じ番号で、今の一覧に入れ直す
+  #showSaved({ itemId, gap, groupId, position }) {
+    const item = this.element.querySelector(`[data-item-id="${itemId}"]`)
+    if (!item) return
+
+    let group = this.element.querySelector(`[data-group-id="${groupId}"]`)
+    if (!group && gap !== undefined) group = this.#addGroup(groupId, gap)
+    if (group && group.children[position] !== item) {
+      item.remove()
+      group.insertBefore(item, group.children[position])
+    }
+    this.#removeEmptyGroups()
+  }
+
+  #addGroup(id, index) {
+    const gap = this.gapTargets[index] ?? this.gapTargets.at(-1)
     const group = this.groupTargets[0].cloneNode()
     group.dataset.groupId = id
-    group.append(item)
     gap.after(group, gap.cloneNode())
+    return group
   }
 
   #removeEmptyGroups() {
@@ -179,6 +209,7 @@ export default class extends Controller {
     if (!this.element.isConnected) Turbo.cache.clear()
 
     // 戻った先の画面にも届くように、一覧の要素ではなく document に知らせる
-    this.dispatch("finish", { target: document })
+    const { defaultPrevented } = this.dispatch("finish", { target: document })
+    if (!defaultPrevented) this.unrefreshed = []
   }
 }

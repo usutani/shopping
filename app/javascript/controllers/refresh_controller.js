@@ -11,8 +11,10 @@ export default class extends Controller {
 
   // Turbo に取得を任せると、通信できないときに今の一覧まで消えてブラウザーのエラー画面になる。
   // そのため先に取得し、取得できたときだけ表示を更新する。
-  async refresh() {
-    if (document.visibilityState !== "visible" || this.#operating) return
+  async refresh(event) {
+    if (document.visibilityState !== "visible") return
+    // 更新しなかったことを、並べ替え（sortable:finish）に知らせる
+    if (this.#operating) return event?.preventDefault()
 
     // 前に始めた取得の古い内容で、あとから上書きしないようにする
     this.cancel()
