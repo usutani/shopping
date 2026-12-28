@@ -103,6 +103,8 @@ export default class extends Controller {
 
   // 送信中、画面の移動中、編集欄の読み込み中、ドラッグ中
   get #operating() {
-    return document.querySelector("form[aria-busy=true], html[aria-busy=true], turbo-frame[aria-busy=true], .item-list--dragging") !== null
+    // Turbo は、取り消した画面の移動の aria-busy を html に残すことがあるので、移動中かどうかは Visit で見る
+    return Turbo.navigator.currentVisit?.state === "started" ||
+      document.querySelector("form[aria-busy=true], turbo-frame[aria-busy=true], .item-list--dragging") !== null
   }
 }
