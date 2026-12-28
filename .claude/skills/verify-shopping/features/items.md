@@ -8,7 +8,7 @@
 - `items-add-keep` 追加欄に入力している途中で品物を選んでも、入力した文字が残る。
 - `items-add-blank` 空白だけの名前は追加されず、メッセージが出る。
 - `items-edit` その場で名前を変えて保存できる。
-- `items-edit-cancel` キャンセルすると元の名前のまま。
+- `items-edit-cancel` キャンセルすると元の名前のまま。追加欄や他の編集欄に入力中の文字は残る。
 - `items-edit-keep` 編集中に別の品物を選んでも、編集欄が閉じない。
 - `items-delete` 確認ダイアログで OK すると消え、キャンセルすると残る。
 - `items-empty` 品物が 1 つもないと案内が出る。
@@ -31,6 +31,7 @@ Preconditions:
 - **編集中に別の品物を選ぶ。** `$V click link 豆腐を編集`、`$V click button 玉ねぎ`、`$V expect button 玉ねぎ --pressed true`、`$V expect button 保存 --within .item-editor`。編集欄が開いたまま。
 - **保存。** `$V fill 品物の名前 木綿豆腐 --within .item-editor`、`$V click button 保存`、`$V expect button 木綿豆腐`、`$V expect button 豆腐 --absent`。
 - **キャンセル。** `$V click link パンを編集`、`$V fill 品物の名前 食パン --within .item-editor`、`$V click link キャンセル`、`$V expect button パン`、`$V expect button 食パン --absent`。
+- **入力中にキャンセル。** `$V fill 品物の名前 納豆 --within .new-item`、`$V click link パンを編集`、`$V click link キャンセル`、`$V expect button パン`。`$V snapshot items-edit-cancel-keep` で追加欄の値が「納豆」のまま。`$V fill 品物の名前 "" --within .new-item` で空に戻す。
 - **削除をやめる。** `$V click link パンを編集`、`$V click button 削除 --dismiss`。「「パン」を削除しますか？」と表示され、`$V db` に「パン」が残る。
 - **削除する。** `$V click button 削除 --accept`、`$V expect button パン --absent`。`$V db items-delete` に「パン」がない。
 - **空の画面。** `--empty` の環境で `$V snapshot items-empty`。「品物を追加してください。」が出る。`$V fill 品物の名前 牛乳 --within .new-item`、`$V click button 追加`、`$V expect button 牛乳` で最初の品物を追加できる。
