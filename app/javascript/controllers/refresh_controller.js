@@ -1,7 +1,33 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
 
-// 開いたままの画面に戻ったとき、通信が戻ったとき、並べ替えが終わったときに、表示を最新にする。
+// 並べ替えを保存してから、そのあとに取得した一覧を表示するまで true。
+// 保存を待つ間に画面を移っても残るように、コントローラーの外に置く
+export let outdated = false
+
+// 表示を最新にする。更新できなかったときは false を返す。
+// Turbo に取得を任せると、通信できないときに今の一覧まで消えてブラウザーのエラー画面になる。
+// そのため先に取得し、取得できたときだけ表示を更新する。
+async function updatePage(request) {
+  const { signal } = request
+  const url = window.location.href
+
+  try {
+    const response = await fetch(url, { headers: { "Accept": "text/html" }, cache: "no-store", signal })
+    if (!response.ok) return false
+
+    const responseHTML = await response.text()
+    if (signal.aborted) return false
+
+    Turbo.visit(url, { action: "replace", response: { statusCode: response.status, responseHTML, redirected: false } })
+    return true
+  } catch {
+    // 通信できないときは、今の表示のままにする
+    return false
+  }
+}
+
+// 開いたままの画面に戻ったとき、通信が戻ったとき、並べ替えのあとに、表示を最新にする。
 export default class extends Controller {
   receiving = new Set()
 
@@ -9,30 +35,35 @@ export default class extends Controller {
     this.cancel()
   }
 
-  // Turbo に取得を任せると、通信できないときに今の一覧まで消えてブラウザーのエラー画面になる。
-  // そのため先に取得し、取得できたときだけ表示を更新する。
-  async refresh(event) {
-    if (document.visibilityState !== "visible") return
-    // 更新しなかったことを、並べ替え（sortable:finish）に知らせる
-    if (this.#operating) return event?.preventDefault()
+  async refresh() {
+    if (document.visibilityState !== "visible" || this.#operating) return
 
     // 前に始めた取得の古い内容で、あとから上書きしないようにする
     this.cancel()
-    this.request = new AbortController()
-    const { signal } = this.request
-    const url = window.location.href
+    const request = this.request = new AbortController()
+    if (await updatePage(request)) this.showing = true
+    if (this.request === request) this.request = null
+  }
 
-    try {
-      const response = await fetch(url, { headers: { "Accept": "text/html" }, cache: "no-store", signal })
-      if (!response.ok) return
+  // 並べ替えの保存が終わったとき
+  outdate() {
+    outdated = true
+    // 保存を待つ間に画面を移っていたら、「戻る」で保存前の一覧が出ないようにする
+    Turbo.cache.clear()
+    this.cancel()
+    this.retry()
+  }
 
-      const responseHTML = await response.text()
-      if (signal.aborted) return
+  // 画面が表示されたとき。保存より前に作られたページかもしれないので、自分で取得した一覧だけを最新とみなす
+  loaded() {
+    if (this.showing && this.#listed) outdated = false
+    this.showing = false
+    this.retry()
+  }
 
-      Turbo.visit(url, { action: "replace", response: { statusCode: response.status, responseHTML, redirected: false } })
-    } catch {
-      // 通信できないときは、今の表示のままにする
-    }
+  // ほかの操作を優先して更新をやめていたら、もう一度更新する
+  retry() {
+    if (outdated && this.#listed && !this.request) this.refresh()
   }
 
   // 別の端末で削除された品物の編集欄を開こうとしたとき。Turbo は行に「Content missing」と出すので、代わりに表示を最新にする。
@@ -62,6 +93,11 @@ export default class extends Controller {
   cancel() {
     this.request?.abort()
     this.request = null
+    this.showing = false
+  }
+
+  get #listed() {
+    return document.querySelector(".item-list") !== null
   }
 
   // 送信中、画面の移動中、編集欄の読み込み中、ドラッグ中

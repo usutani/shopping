@@ -1,5 +1,8 @@
 import { Controller } from "@hotwired/stimulus"
-import { Turbo } from "@hotwired/turbo-rails"
+import { outdated } from "controllers/refresh_controller"
+
+// 画面を移っても、保存が終わるまで残るように、コントローラーの外に置く
+let saving = false
 
 // PC でのドラッグ＆ドロップによる並べ替えとグループ分け。
 // 取っ手（.item__handle）をつかんだときだけ品物をドラッグできる。
@@ -7,16 +10,14 @@ import { Turbo } from "@hotwired/turbo-rails"
 export default class extends Controller {
   static targets = [ "item", "group", "gap" ]
 
-  // 保存したあと、まだ表示を最新にできていない並べ替え
-  unrefreshed = []
-
   disconnect() {
     this.release()
   }
 
   grab(event) {
-    // 前の並べ替えの保存が終わるまでは、次のドラッグを始めさせない
-    if (this.busy) return
+    // 前の並べ替えの保存とページの更新が終わるまでは、次のドラッグを始めさせない。古い一覧から並べ替えると、落とした場所とずれて保存される
+    if (saving) return
+    if (outdated) return this.dispatch("refuse", { target: document })
 
     this.release()
     this.grabbed = event.currentTarget.closest(".item")
@@ -33,10 +34,7 @@ export default class extends Controller {
 
   // ページの更新が終わったとき（turbo:load）
   ready() {
-    // 保存より前に作られたページが遅れて届くと、落とす前の並びに戻るので、もう一度合わせる
-    this.unrefreshed.forEach((saved) => this.#showSaved(saved))
     if (this.origin) this.#rememberOrigin(this.origin.item)
-    if (this.unrefreshed.length) this.#finish()
   }
 
   start(event) {
@@ -67,7 +65,7 @@ export default class extends Controller {
 
     if (!this.dropped) {
       this.#putBack()
-      this.#finish()
+      this.dispatch("cancel", { target: document })
     }
     this.dragged = null
   }
@@ -102,71 +100,29 @@ export default class extends Controller {
     if (!this.dragged) return
     event.preventDefault()
     this.dropped = true
-    this.busy = true
-    const destination = this.#destination
+    saving = true
 
     try {
-      const response = await this.#save(destination)
+      const response = await this.#save(this.dragged)
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
-
-      // このあとの更新は取りやめになることがあるので、次のドロップがずれないように、ここで一覧を保存した内容に合わせる
-      if (!destination.groupId) destination.groupId = (await response.json()).id
-      this.unrefreshed.push(destination)
-      this.#showSaved(destination)
     } catch (error) {
       console.error(error)
       this.#putBack()
       alert("並べ替えを保存できませんでした。もう一度お試しください。")
     } finally {
-      this.busy = false
-      this.#finish()
+      // 応答だけが届かず、保存はできていることもあるので、失敗したときも一覧を最新にする
+      saving = false
+      this.dispatch("save", { target: document })
     }
   }
 
-  // グループの間に落としたときは、新しいグループの id が保存するまで決まらない
-  get #destination() {
-    const { itemId, positionUrl } = this.dragged.dataset
-    if (this.activeGap) return { itemId, gap: this.gapTargets.indexOf(this.activeGap), position: 0 }
-
-    const group = this.dragged.closest(".item-list__group")
-    return { itemId, positionUrl, groupId: group.dataset.groupId, position: Array.from(group.children).indexOf(this.dragged) }
-  }
-
-  #save({ itemId, positionUrl, gap, groupId, position }) {
-    if (groupId) {
-      return this.#request("PATCH", positionUrl, { group_id: groupId, position })
+  #save(item) {
+    if (this.activeGap) {
+      return this.#request("POST", "/groups", { item_id: item.dataset.itemId, position: this.activeGap.dataset.position })
     } else {
-      return this.#request("POST", "/groups", { item_id: itemId, position: gap })
-    }
-  }
-
-  // 保存を待つ間に表示が更新されて、一覧が落とす前の並びに戻っていたり、保存した内容にもうなっていたりする。
-  // そのため落としたときの要素には頼らず、サーバーと同じ番号で、今の一覧に入れ直す
-  #showSaved({ itemId, gap, groupId, position }) {
-    const item = this.element.querySelector(`[data-item-id="${itemId}"]`)
-    if (!item) return
-
-    let group = this.element.querySelector(`[data-group-id="${groupId}"]`)
-    if (!group && gap !== undefined) group = this.#addGroup(groupId, gap)
-    if (group && group.children[position] !== item) {
-      item.remove()
-      group.insertBefore(item, group.children[position])
-    }
-    this.#removeEmptyGroups()
-  }
-
-  #addGroup(id, index) {
-    const gap = this.gapTargets[index] ?? this.gapTargets.at(-1)
-    const group = this.groupTargets[0].cloneNode()
-    group.dataset.groupId = id
-    gap.after(group, gap.cloneNode())
-    return group
-  }
-
-  #removeEmptyGroups() {
-    for (const group of this.groupTargets.filter((group) => !group.children.length)) {
-      group.nextElementSibling.remove()
-      group.remove()
+      const group = item.closest(".item-list__group")
+      const position = Array.from(group.children).indexOf(item)
+      return this.#request("PATCH", item.dataset.positionUrl, { group_id: group.dataset.groupId, position })
     }
   }
 
@@ -202,14 +158,5 @@ export default class extends Controller {
       },
       body: JSON.stringify(body)
     })
-  }
-
-  #finish() {
-    // 保存を待つ間に画面を移っていたら、「戻る」で保存前の一覧が出ないようにする
-    if (!this.element.isConnected) Turbo.cache.clear()
-
-    // 戻った先の画面にも届くように、一覧の要素ではなく document に知らせる
-    const { defaultPrevented } = this.dispatch("finish", { target: document })
-    if (!defaultPrevented) this.unrefreshed = []
   }
 }

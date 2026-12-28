@@ -2,10 +2,10 @@ class GroupsController < ApplicationController
   def create
     item = Item.find(params[:item_id])
 
-    group = Group.transaction do
-      Group.insert_at(params[:position]).tap { |new_group| item.move_to new_group, 0 }
+    Group.transaction do
+      item.move_to Group.insert_at(params[:position]), 0
     end
 
-    render json: { id: group.id }, status: :created
+    head :no_content
   end
 end
