@@ -27,6 +27,8 @@
         action: %w[
           turbo:fetch-request-error->connection#failed turbo:before-fetch-response->connection#clear
           visibilitychange@document->refresh#refresh online@window->refresh#refresh turbo:frame-missing->refresh#missing
+          sortable:save@document->refresh#outdate sortable:cancel@document->refresh#refresh sortable:refuse@document->refresh#retry
+          turbo:load@document->refresh#loaded turbo:frame-load->refresh#retry dragend->refresh#retry
           turbo:before-morph-element->refresh#keepLoading turbo:before-fetch-response->refresh#receive
           turbo:submit-start->refresh#cancel turbo:click->refresh#cancel turbo:visit@document->refresh#cancel dragstart->refresh#cancel
         ].join(" ")

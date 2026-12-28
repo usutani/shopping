@@ -1,5 +1,8 @@
 import { Controller } from "@hotwired/stimulus"
-import { updatePage } from "controllers/refresh_controller"
+import { outdated } from "controllers/refresh_controller"
+
+// 画面を移っても、保存が終わるまで残るように、コントローラーの外に置く
+let saving = false
 
 // PC でのドラッグ＆ドロップによる並べ替えとグループ分け。
 // 取っ手（.item__handle）をつかんだときだけ品物をドラッグできる。
@@ -9,12 +12,12 @@ export default class extends Controller {
 
   disconnect() {
     this.release()
-    this.cancelRefresh()
   }
 
   grab(event) {
-    // 前の並べ替えの保存とページの更新が終わるまでは、次のドラッグを始めさせない
-    if (this.busy) return
+    // 前の並べ替えの保存とページの更新が終わるまでは、次のドラッグを始めさせない。古い一覧から並べ替えると、落とした場所とずれて保存される
+    if (saving) return
+    if (outdated) return this.dispatch("refuse", { target: document })
 
     this.release()
     this.grabbed = event.currentTarget.closest(".item")
@@ -31,13 +34,7 @@ export default class extends Controller {
 
   // ページの更新が終わったとき（turbo:load）
   ready() {
-    this.busy = false
     if (this.origin) this.#rememberOrigin(this.origin.item)
-  }
-
-  // ほかの操作の送信や画面の移動が始まったら、表示の更新はそちらに任せる
-  cancelRefresh() {
-    this.request?.abort()
   }
 
   start(event) {
@@ -68,7 +65,7 @@ export default class extends Controller {
 
     if (!this.dropped) {
       this.#putBack()
-      this.#refresh()
+      this.dispatch("cancel", { target: document })
     }
     this.dragged = null
   }
@@ -103,7 +100,7 @@ export default class extends Controller {
     if (!this.dragged) return
     event.preventDefault()
     this.dropped = true
-    this.busy = true
+    saving = true
 
     try {
       const response = await this.#save(this.dragged)
@@ -113,7 +110,9 @@ export default class extends Controller {
       this.#putBack()
       alert("並べ替えを保存できませんでした。もう一度お試しください。")
     } finally {
-      this.#refresh()
+      // 応答だけが届かず、保存はできていることもあるので、失敗したときも一覧を最新にする
+      saving = false
+      this.dispatch("save", { target: document })
     }
   }
 
@@ -159,14 +158,5 @@ export default class extends Controller {
       },
       body: JSON.stringify(body)
     })
-  }
-
-  async #refresh() {
-    // 保存を待つ間に別の画面へ移っていたら、その画面を更新で上書きしない
-    if (!this.element.isConnected) return
-
-    this.busy = true
-    this.request = new AbortController()
-    if (!await updatePage(this.request)) this.busy = false
   }
 }
