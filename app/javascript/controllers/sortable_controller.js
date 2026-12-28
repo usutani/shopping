@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-import { updatePage } from "controllers/refresh_controller"
+import { Turbo } from "@hotwired/turbo-rails"
 
 // PC でのドラッグ＆ドロップによる並べ替えとグループ分け。
 // 取っ手（.item__handle）をつかんだときだけ品物をドラッグできる。
@@ -9,11 +9,10 @@ export default class extends Controller {
 
   disconnect() {
     this.release()
-    this.cancelRefresh()
   }
 
   grab(event) {
-    // 前の並べ替えの保存とページの更新が終わるまでは、次のドラッグを始めさせない
+    // 前の並べ替えの保存が終わるまでは、次のドラッグを始めさせない
     if (this.busy) return
 
     this.release()
@@ -31,13 +30,7 @@ export default class extends Controller {
 
   // ページの更新が終わったとき（turbo:load）
   ready() {
-    this.busy = false
     if (this.origin) this.#rememberOrigin(this.origin.item)
-  }
-
-  // ほかの操作の送信や画面の移動が始まったら、表示の更新はそちらに任せる
-  cancelRefresh() {
-    this.request?.abort()
   }
 
   start(event) {
@@ -68,7 +61,7 @@ export default class extends Controller {
 
     if (!this.dropped) {
       this.#putBack()
-      this.#refresh()
+      this.#finish()
     }
     this.dragged = null
   }
@@ -104,26 +97,46 @@ export default class extends Controller {
     event.preventDefault()
     this.dropped = true
     this.busy = true
+    const { dragged: item, activeGap: gap } = this
 
     try {
-      const response = await this.#save(this.dragged)
+      const response = await this.#save(item, gap)
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
+
+      // このあとの更新は取りやめになることがあるので、次のドロップがずれないように、ここで一覧を保存した内容に合わせる
+      if (gap) this.#addGroup((await response.json()).id, item, gap)
+      this.#removeEmptyGroups()
     } catch (error) {
       console.error(error)
       this.#putBack()
       alert("並べ替えを保存できませんでした。もう一度お試しください。")
     } finally {
-      this.#refresh()
+      this.busy = false
+      this.#finish()
     }
   }
 
-  #save(item) {
-    if (this.activeGap) {
-      return this.#request("POST", "/groups", { item_id: item.dataset.itemId, position: this.activeGap.dataset.position })
+  #save(item, gap) {
+    if (gap) {
+      return this.#request("POST", "/groups", { item_id: item.dataset.itemId, position: this.gapTargets.indexOf(gap) })
     } else {
       const group = item.closest(".item-list__group")
       const position = Array.from(group.children).indexOf(item)
       return this.#request("PATCH", item.dataset.positionUrl, { group_id: group.dataset.groupId, position })
+    }
+  }
+
+  #addGroup(id, item, gap) {
+    const group = this.groupTargets[0].cloneNode()
+    group.dataset.groupId = id
+    group.append(item)
+    gap.after(group, gap.cloneNode())
+  }
+
+  #removeEmptyGroups() {
+    for (const group of this.groupTargets.filter((group) => !group.children.length)) {
+      group.nextElementSibling.remove()
+      group.remove()
     }
   }
 
@@ -161,12 +174,11 @@ export default class extends Controller {
     })
   }
 
-  async #refresh() {
-    // 保存を待つ間に別の画面へ移っていたら、その画面を更新で上書きしない
-    if (!this.element.isConnected) return
+  #finish() {
+    // 保存を待つ間に画面を移っていたら、「戻る」で保存前の一覧が出ないようにする
+    if (!this.element.isConnected) Turbo.cache.clear()
 
-    this.busy = true
-    this.request = new AbortController()
-    if (!await updatePage(this.request)) this.busy = false
+    // 戻った先の画面にも届くように、一覧の要素ではなく document に知らせる
+    this.dispatch("finish", { target: document })
   }
 }

@@ -26,7 +26,7 @@
         controller: "connection refresh",
         action: %w[
           turbo:fetch-request-error->connection#failed turbo:before-fetch-response->connection#clear
-          visibilitychange@document->refresh#refresh online@window->refresh#refresh turbo:frame-missing->refresh#missing
+          visibilitychange@document->refresh#refresh online@window->refresh#refresh turbo:frame-missing->refresh#missing sortable:finish@document->refresh#refresh
           turbo:submit-start->refresh#cancel turbo:click->refresh#cancel turbo:visit@document->refresh#cancel dragstart->refresh#cancel
         ].join(" ")
       } do %>
