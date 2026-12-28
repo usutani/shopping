@@ -31,6 +31,8 @@ export async function updatePage(request) {
 
 // 開いたままの画面に戻ったときや、通信が戻ったときに、表示を最新にする。
 export default class extends Controller {
+  receiving = new Set()
+
   disconnect() {
     this.cancel()
   }
@@ -49,6 +51,20 @@ export default class extends Controller {
 
     event.preventDefault()
     this.refresh()
+  }
+
+  // 読み込み中の編集欄のフレームは、ページの更新（morph）の対象から外す。更新すると src が消え、Turbo が読み込みをやめてしまう
+  keepLoading(event) {
+    if (event.target.matches("turbo-frame[aria-busy=true]") || this.receiving.has(event.target)) event.preventDefault()
+  }
+
+  // Turbo は応答の本文を読み終える前に aria-busy を外すので、読み終えるまで覚えておく
+  async receive({ target, detail: { fetchResponse } }) {
+    if (!target.matches("turbo-frame")) return
+
+    this.receiving.add(target)
+    await fetchResponse.responseHTML.catch(() => {})
+    this.receiving.delete(target)
   }
 
   // 操作や画面の移動が始まったら、その前に取得した古い内容で上書きしないようにやめる
