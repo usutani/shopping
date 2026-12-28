@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-import { Turbo } from "@hotwired/turbo-rails"
+import { updatePage } from "controllers/refresh_controller"
 
 // PC でのドラッグ＆ドロップによる並べ替えとグループ分け。
 // 取っ手（.item__handle）をつかんだときだけ品物をドラッグできる。
@@ -9,6 +9,7 @@ export default class extends Controller {
 
   disconnect() {
     this.release()
+    this.cancelRefresh()
   }
 
   grab(event) {
@@ -31,6 +32,12 @@ export default class extends Controller {
   // ページの更新が終わったとき（turbo:load）
   ready() {
     this.busy = false
+    if (this.origin) this.#rememberOrigin(this.origin.item)
+  }
+
+  // ほかの操作の送信や画面の移動が始まったら、表示の更新はそちらに任せる
+  cancelRefresh() {
+    this.request?.abort()
   }
 
   start(event) {
@@ -39,6 +46,7 @@ export default class extends Controller {
 
     this.dragged = event.currentTarget
     this.dropped = false
+    this.#rememberOrigin(this.dragged)
     event.dataTransfer.effectAllowed = "move"
     event.dataTransfer.setData("text/plain", this.dragged.dataset.itemId)
     requestAnimationFrame(() => this.element.classList.add("item-list--dragging"))
@@ -58,7 +66,10 @@ export default class extends Controller {
     this.release()
     this.#clearGap()
 
-    if (!this.dropped) this.#refresh()
+    if (!this.dropped) {
+      this.#putBack()
+      this.#refresh()
+    }
     this.dragged = null
   }
 
@@ -99,6 +110,7 @@ export default class extends Controller {
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
     } catch (error) {
       console.error(error)
+      this.#putBack()
       alert("並べ替えを保存できませんでした。もう一度お試しください。")
     } finally {
       this.#refresh()
@@ -113,6 +125,16 @@ export default class extends Controller {
       const position = Array.from(group.children).indexOf(item)
       return this.#request("PATCH", item.dataset.positionUrl, { group_id: group.dataset.groupId, position })
     }
+  }
+
+  // over が保存の前に品物を動かすので、保存しなかったときに戻せるようにしておく
+  #rememberOrigin(item) {
+    this.origin = { item, group: item.parentElement, next: item.nextSibling }
+  }
+
+  #putBack() {
+    const { item, group, next } = this.origin
+    group?.insertBefore(item, next)
   }
 
   #highlightGap(gap) {
@@ -139,8 +161,12 @@ export default class extends Controller {
     })
   }
 
-  #refresh() {
+  async #refresh() {
+    // 保存を待つ間に別の画面へ移っていたら、その画面を更新で上書きしない
+    if (!this.element.isConnected) return
+
     this.busy = true
-    Turbo.visit(window.location.href, { action: "replace" })
+    this.request = new AbortController()
+    if (!await updatePage(this.request)) this.busy = false
   }
 }
