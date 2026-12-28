@@ -32,6 +32,16 @@ class ItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  # 同じ id の欄があると、Turbo が更新後に別の欄へフォーカスを移す
+  test "name fields shown together have distinct ids" do
+    ids = [ root_path, edit_item_path(items(:apple)), edit_item_path(items(:banana)) ].map do |path|
+      get path
+      css_select("input[name='item[name]']").sole["id"]
+    end
+
+    assert_equal ids.uniq, ids
+  end
+
   test "update" do
     patch item_path(items(:apple)), params: { item: { name: "青りんご" } }
 
