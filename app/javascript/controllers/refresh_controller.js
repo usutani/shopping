@@ -56,14 +56,14 @@ export default class extends Controller {
 
   // 画面が表示されたとき。保存より前に作られたページかもしれないので、自分で取得した一覧だけを最新とみなす
   loaded() {
-    if (this.showing && this.#listed) outdated = false
+    if (this.showing && this.#sortable) outdated = false
     this.showing = false
     this.retry()
   }
 
   // ほかの操作を優先して更新をやめていたら、もう一度更新する
   retry() {
-    if (outdated && this.#listed && !this.request) this.refresh()
+    if (outdated && this.#sortable && !this.request) this.refresh()
   }
 
   // 別の端末で削除された品物の編集欄を開こうとしたとき。Turbo は行に「Content missing」と出すので、代わりに表示を最新にする。
@@ -96,8 +96,9 @@ export default class extends Controller {
     this.showing = false
   }
 
-  get #listed() {
-    return document.querySelector(".item-list") !== null
+  // 並べ替えのできる一覧（準備の画面）が表示されているか
+  get #sortable() {
+    return document.querySelector("[data-controller=sortable]") !== null
   }
 
   // 送信中、画面の移動中、編集欄の読み込み中、ドラッグ中
